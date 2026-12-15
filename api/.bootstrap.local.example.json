@@ -1,0 +1,22 @@
+{
+  "company": {
+    "name": "SalesAI Dev",
+    "slug": "salesai-dev"
+  },
+  "admin": {
+    "email": "admin@salesai.local",
+    "name": "Dev Admin",
+    "password": "REPLACE_WITH_LONG_LOCAL_PASSWORD"
+  },
+  "seller": {
+    "email": "seller@salesai.local",
+    "name": "Dev Seller",
+    "password": "REPLACE_WITH_ANOTHER_LONG_LOCAL_PASSWORD"
+  },
+  "seller2": {
+    "email": "seller2@salesai.local",
+    "name": "Dev Seller 2",
+    "password": "REPLACE_WITH_THIRD_LONG_LOCAL_PASSWORD"
+  },
+  "forceResetPasswords": false
+}

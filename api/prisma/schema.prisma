@@ -1,0 +1,330 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum MembershipRole {
+  ADMIN
+  SELLER
+}
+
+enum MembershipStatus {
+  ACTIVE
+  INVITED
+  BLOCKED
+}
+
+enum FollowUpKind {
+  followup
+  call
+  offer
+  task
+}
+
+enum FollowUpStatus {
+  OPEN
+  DONE
+  CANCELLED
+}
+
+enum SalePayment {
+  paid
+  partial
+  pending
+}
+
+enum NotificationKind {
+  lead
+  warning
+  sale
+  system
+}
+
+model Company {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  phone     String   @default("")
+  email     String   @default("")
+  address   String   @default("")
+  website   String   @default("")
+  timezone  String   @default("Asia/Tashkent")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberships           Membership[]
+  sessions              Session[]
+  leads                 Lead[]
+  leadNotes             LeadNote[]
+  leadStatusHistory     LeadStatusHistory[]
+  leadAssignmentHistory LeadAssignmentHistory[]
+  followUps             FollowUp[]
+  sales                 Sale[]
+  notifications         Notification[]
+  auditEvents           AuditEvent[]
+
+  @@map("companies")
+}
+
+model User {
+  id                 String   @id @default(cuid())
+  email              String   @unique
+  passwordHash       String?
+  name               String
+  /// When true, user must set a new password before using the app.
+  mustChangePassword Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  memberships               Membership[]
+  sessions                  Session[]
+  assignedLeads             Lead[]                  @relation("LeadAssignee")
+  createdLeads              Lead[]                  @relation("LeadCreator")
+  archivedLeads             Lead[]                  @relation("LeadArchiver")
+  notesAuthored             LeadNote[]
+  statusChanges             LeadStatusHistory[]
+  assignmentsFrom           LeadAssignmentHistory[] @relation("AssignmentFrom")
+  assignmentsTo             LeadAssignmentHistory[] @relation("AssignmentTo")
+  assignmentsBy             LeadAssignmentHistory[] @relation("AssignmentActor")
+  followUpsAssigned         FollowUp[]              @relation("FollowUpAssignee")
+  followUpsCreated          FollowUp[]              @relation("FollowUpCreator")
+  salesAsSeller             Sale[]                  @relation("SaleSeller")
+  salesCreated              Sale[]                  @relation("SaleCreator")
+  notifications             Notification[]
+  auditEvents               AuditEvent[]            @relation("AuditActor")
+
+  @@map("users")
+}
+
+/// Role of a user inside a company. One row per (user, company).
+model Membership {
+  id        String           @id @default(cuid())
+  companyId String
+  userId    String
+  role      MembershipRole
+  status    MembershipStatus @default(ACTIVE)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, userId])
+  @@index([userId])
+  @@index([companyId, role, status])
+  @@map("memberships")
+}
+
+/// Server-side session. Store only tokenHash — never the raw cookie token.
+model Session {
+  id         String    @id @default(cuid())
+  userId     String
+  companyId  String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+  userAgent  String?
+  ipAddress  String?
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([companyId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+/// CRM lead. Status keys match frontend: new, contacted, interested, offer, won, lost, followup.
+model Lead {
+  id              String    @id @default(cuid())
+  companyId       String
+  name            String
+  phone           String
+  phoneNormalized String
+  email           String?
+  source          String
+  product         String
+  status          String
+  score           Int       @default(50)
+  sellerId        String?
+  createdById     String?
+  campaignKey     String?
+  version         Int       @default(1)
+  lastContactAt   DateTime?
+  archivedAt      DateTime?
+  archivedById    String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  company             Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  seller              User?                   @relation("LeadAssignee", fields: [sellerId], references: [id], onDelete: SetNull)
+  createdBy           User?                   @relation("LeadCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  archivedBy          User?                   @relation("LeadArchiver", fields: [archivedById], references: [id], onDelete: SetNull)
+  notes               LeadNote[]
+  statusHistory       LeadStatusHistory[]
+  assignmentHistory   LeadAssignmentHistory[]
+  followUps           FollowUp[]
+  sales               Sale[]
+
+  @@index([companyId, archivedAt, status])
+  @@index([companyId, sellerId, archivedAt])
+  @@index([companyId, phoneNormalized])
+  @@index([companyId, createdAt])
+  @@map("leads")
+}
+
+model LeadStatusHistory {
+  id         String   @id @default(cuid())
+  companyId  String
+  leadId     String
+  fromStatus String?
+  toStatus   String
+  changedById String
+  createdAt  DateTime @default(now())
+
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  lead      Lead    @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  changedBy User    @relation(fields: [changedById], references: [id], onDelete: Restrict)
+
+  @@index([companyId, leadId, createdAt])
+  @@map("lead_status_history")
+}
+
+model LeadAssignmentHistory {
+  id           String   @id @default(cuid())
+  companyId    String
+  leadId       String
+  fromSellerId String?
+  toSellerId   String?
+  assignedById String
+  createdAt    DateTime @default(now())
+
+  company    Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  lead       Lead    @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  fromSeller User?   @relation("AssignmentFrom", fields: [fromSellerId], references: [id], onDelete: SetNull)
+  toSeller   User?   @relation("AssignmentTo", fields: [toSellerId], references: [id], onDelete: SetNull)
+  assignedBy User    @relation("AssignmentActor", fields: [assignedById], references: [id], onDelete: Restrict)
+
+  @@index([companyId, leadId, createdAt])
+  @@map("lead_assignment_history")
+}
+
+model LeadNote {
+  id        String   @id @default(cuid())
+  companyId String
+  leadId    String
+  authorId  String
+  text      String
+  createdAt DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  lead    Lead    @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  author  User    @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([companyId, leadId, createdAt])
+  @@map("lead_notes")
+}
+
+/// dueAt stored in UTC; UI displays Asia/Tashkent.
+model FollowUp {
+  id           String         @id @default(cuid())
+  companyId    String
+  leadId       String
+  sellerId     String
+  createdById  String
+  dueAt        DateTime
+  note         String
+  reminderMin  Int            @default(30)
+  kind         FollowUpKind   @default(followup)
+  status       FollowUpStatus @default(OPEN)
+  completedAt  DateTime?
+  cancelledAt  DateTime?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  lead      Lead    @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  seller    User    @relation("FollowUpAssignee", fields: [sellerId], references: [id], onDelete: Restrict)
+  createdBy User    @relation("FollowUpCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([companyId, leadId, status])
+  @@index([companyId, sellerId, status, dueAt])
+  @@index([companyId, dueAt])
+  @@map("follow_ups")
+}
+
+/// Closed sale for a lead. amountSom is integer so'm (no float).
+model Sale {
+  id             String      @id @default(cuid())
+  companyId      String
+  leadId         String
+  sellerId       String
+  createdById    String
+  product        String
+  /// Whole so'm as integer — never floating point.
+  amountSom      BigInt
+  payment        SalePayment
+  note           String      @default("")
+  idempotencyKey String?     @unique
+  createdAt      DateTime    @default(now())
+
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  lead      Lead    @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  seller    User    @relation("SaleSeller", fields: [sellerId], references: [id], onDelete: Restrict)
+  createdBy User    @relation("SaleCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([leadId])
+  @@index([companyId, createdAt])
+  @@index([companyId, sellerId, createdAt])
+  @@map("sales")
+}
+
+/// In-app notification for a company member. No email/push/Telegram.
+model Notification {
+  id          String           @id @default(cuid())
+  companyId   String
+  userId      String
+  kind        NotificationKind @default(system)
+  title       String
+  detail      String
+  /// Safe deep-link path (e.g. /seller/leads/:id). May be null if access revoked.
+  linkPath    String?
+  leadId      String?
+  readAt      DateTime?
+  createdAt   DateTime         @default(now())
+  /// Stable key for assignment/reminder dedupe (unique per company).
+  dedupeKey   String?
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, dedupeKey])
+  @@index([companyId, userId, createdAt])
+  @@index([companyId, userId, readAt])
+  @@map("notifications")
+}
+
+/// Append-only audit. Never store passwords/tokens/secrets in metaJson.
+model AuditEvent {
+  id         String   @id @default(cuid())
+  companyId  String
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String?
+  metaJson   String   @default("{}")
+  createdAt  DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  actor   User?   @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, createdAt])
+  @@map("audit_events")
+}
