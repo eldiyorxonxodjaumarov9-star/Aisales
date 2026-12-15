@@ -55,6 +55,8 @@ export interface Lead {
   lastContactAt: string | null
   notes: Note[]
   history: Activity[]
+  /** Set when the lead is archived (live API). Archived leads cannot be called. */
+  archivedAt?: string | null
 }
 
 export interface TranscriptLine {

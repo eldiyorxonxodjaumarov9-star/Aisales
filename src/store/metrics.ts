@@ -115,8 +115,19 @@ export function sourceBreakdown(leads: Lead[]) {
   return sources.map((src) => ({ label: src, value: leads.filter((l) => l.source === src).length, color: SOURCE_COLORS[src] }))
 }
 
+/** Chart colours of the system statuses as drawn in the dashboard mockup; custom statuses use their badge colour. */
+const STATUS_CHART_HEX: Record<string, string> = {
+  new: '#245CFF',
+  contacted: '#F5C85C',
+  interested: '#46B9E8',
+  offer: '#C88C18',
+  won: '#13AC80',
+  lost: '#E84C61',
+  followup: '#885CF6',
+}
+
 export function statusBreakdown(s: DemoState, leads: Lead[]) {
-  return s.statuses.map((st) => ({ label: st.label, value: leads.filter((l) => l.status === st.key).length, color: STATUS_HEX[st.color] }))
+  return s.statuses.map((st) => ({ label: st.label, value: leads.filter((l) => l.status === st.key).length, color: STATUS_CHART_HEX[st.key] ?? STATUS_HEX[st.color] }))
 }
 
 export function sellerStats(s: DemoState, sellerId: string, range?: DateRange) {

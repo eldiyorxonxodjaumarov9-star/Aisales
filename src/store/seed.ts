@@ -17,7 +17,7 @@ import type {
 } from './types'
 import { addDays, dayKey, startOfDay } from '../lib/format'
 
-export const DEMO_VERSION = 4
+export const DEMO_VERSION = 5
 
 export const PRODUCTS: { name: string; price: number }[] = [
   { name: 'Professional paket', price: 1_500_000 },
@@ -30,11 +30,11 @@ export const SOURCES: Source[] = ['Instagram', 'Facebook', 'Lead Ads', 'Boshqa']
 export const DEFAULT_STATUSES: LeadStatus[] = [
   { key: 'new', label: 'Yangi', color: 'blue', system: true },
   { key: 'contacted', label: 'Aloqada', color: 'purple', system: true },
-  { key: 'interested', label: 'Qiziqmoqda', color: 'cyan', system: true },
+  { key: 'interested', label: 'Qiziqmoqda', color: 'purple', system: true },
   { key: 'offer', label: 'Taklif yuborildi', color: 'amber', system: true },
   { key: 'won', label: 'Sotib oldi', color: 'green', system: true },
   { key: 'lost', label: 'Rad etdi', color: 'red', system: true },
-  { key: 'followup', label: 'Follow-up', color: 'purple', system: true },
+  { key: 'followup', label: 'Follow-up', color: 'blue', system: true },
 ]
 
 const SELLERS: Seller[] = [

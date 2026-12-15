@@ -4,6 +4,7 @@ import { Icon } from './Icon'
 import { initials } from '../lib/format'
 import { RESULT_META, type Tone } from '../lib/meta'
 import { useDemo } from '../store/store'
+import { resultsLabel } from '../lib/mode'
 
 type BtnVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'soft' | 'success'
 
@@ -69,7 +70,7 @@ export function ResultBadge({ result }: { result: string }) {
 
 export function Avatar({ name, size = 36, tone = 'blue' }: { name: string; size?: number; tone?: 'blue' | 'purple' | 'green' | 'dark' }) {
   return (
-    <span className={`avatar avatar-${tone}`} style={{ width: size, height: size, fontSize: Math.max(10, size * 0.32) }} aria-hidden="true">
+    <span className={`avatar avatar-${tone}`} style={{ width: size, height: size, fontSize: 12 }} aria-hidden="true">
       {initials(name)}
     </span>
   )
@@ -81,7 +82,7 @@ export function Modal({
   title,
   children,
   footer,
-  width = 560,
+  width = 656,
 }: {
   open: boolean
   onClose: () => void
@@ -194,10 +195,10 @@ export function Pagination({ page, total, perPage, onChange, label }: { page: nu
   }
   return (
     <div className="pagination">
-      <span className="muted small">{label ?? `${total} ta natija`}</span>
+      <span>{label ?? resultsLabel(total)}</span>
       <div className="pager">
         <button type="button" aria-label="Oldingi sahifa" disabled={page <= 1} onClick={() => onChange(page - 1)}>
-          <Icon name="chevronLeft" size={14} />
+          ‹
         </button>
         {list.map((p, i) =>
           p === '…' ? (
@@ -209,7 +210,7 @@ export function Pagination({ page, total, perPage, onChange, label }: { page: nu
           ),
         )}
         <button type="button" aria-label="Keyingi sahifa" disabled={page >= pages} onClick={() => onChange(page + 1)}>
-          <Icon name="chevronRight" size={14} />
+          ›
         </button>
       </div>
     </div>
@@ -324,7 +325,7 @@ export function PageHeader({ title, subtitle, actions, back }: { title: ReactNod
   )
 }
 
-export function KpiCard({ label, value, delta, invert, spark, onClick }: { label: string; value: ReactNode; delta?: number; invert?: boolean; spark?: number[]; onClick?: () => void }) {
+export function KpiCard({ label, value, delta, invert, spark, note, onClick }: { label: string; value: ReactNode; delta?: number; invert?: boolean; spark?: number[]; note?: ReactNode; onClick?: () => void }) {
   const good = delta === undefined ? true : invert ? delta <= 0 : delta >= 0
   const Tag = onClick ? 'button' : 'div'
   return (
@@ -336,6 +337,7 @@ export function KpiCard({ label, value, delta, invert, spark, onClick }: { label
           {delta >= 0 ? '↑' : '↓'} {Math.abs(delta).toFixed(1)}%
         </span>
       )}
+      {note !== undefined && <span className="kpi-delta kpi-note">{note}</span>}
       {spark && <Sparkline data={spark} color={good ? '#13AC80' : '#E84C61'} />}
     </Tag>
   )

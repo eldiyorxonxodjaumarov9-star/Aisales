@@ -77,12 +77,11 @@ export function Icon({ name, size = 18, ...rest }: { name: IconName | string; si
 export function Logo({ compact = false }: { compact?: boolean }) {
   return (
     <div className="logo">
-      <svg width="26" height="28" viewBox="0 0 26 28" aria-hidden="true">
-        <rect x="0" y="9" width="3.4" height="10" rx="1.7" fill="#245CFF" />
-        <rect x="5.6" y="4" width="3.4" height="20" rx="1.7" fill="#245CFF" />
-        <rect x="11.2" y="0" width="3.4" height="28" rx="1.7" fill="#5B7CFF" />
-        <rect x="16.8" y="5" width="3.4" height="18" rx="1.7" fill="#245CFF" />
-        <rect x="22.4" y="10" width="3.4" height="8" rx="1.7" fill="#245CFF" />
+      <svg width="25" height="38" viewBox="0 0 25 38" aria-hidden="true">
+        <rect x="0" y="12" width="4" height="14" rx="2" fill="#245CFF" />
+        <rect x="7" y="5" width="4" height="28" rx="2" fill="#245CFF" />
+        <rect x="14" y="0" width="4" height="38" rx="2" fill="#245CFF" />
+        <rect x="21" y="8" width="4" height="22" rx="2" fill="#245CFF" />
       </svg>
       {!compact && (
         <div>

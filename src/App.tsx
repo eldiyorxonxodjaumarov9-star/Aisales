@@ -8,6 +8,9 @@ import { Button, StateBlock } from './components/ui'
 import { PageLoader } from './components/PageLoader'
 import AdminLayout from './layouts/AdminLayout'
 import SellerLayout from './layouts/SellerLayout'
+import { IS_LIVE } from './lib/mode'
+
+const LiveApp = lazy(() => import('./live/LiveApp'))
 
 const Login = lazy(() => import('./pages/auth/Login'))
 const ResetPassword = lazy(() => import('./pages/auth/ResetPassword'))
@@ -67,6 +70,12 @@ function Home() {
 }
 
 export default function App() {
+  if (IS_LIVE)
+    return (
+      <Suspense fallback={<PageLoader full />}>
+        <LiveApp />
+      </Suspense>
+    )
   return (
     <DemoProvider>
       <ToastProvider>

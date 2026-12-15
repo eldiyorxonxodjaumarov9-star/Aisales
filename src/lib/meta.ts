@@ -2,7 +2,7 @@ export type Tone = 'blue' | 'purple' | 'cyan' | 'amber' | 'green' | 'red' | 'gra
 
 export const RESULT_META: Record<string, { label: string; tone: Tone }> = {
   won: { label: 'Sotib oldi', tone: 'green' },
-  interested: { label: 'Qiziqmoqda', tone: 'cyan' },
+  interested: { label: 'Qiziqmoqda', tone: 'purple' },
   thinking: { label: 'Ikkilanish', tone: 'amber' },
   followup: { label: 'Follow-up', tone: 'blue' },
   lost: { label: 'Rad etdi', tone: 'red' },
