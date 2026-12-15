@@ -1,36 +1,38 @@
 import type { ReactNode } from 'react'
-import { Icon, Logo } from '../../components/Icon'
+import { Icon } from '../../components/Icon'
 
-export function AuthShell({ children }: { children: ReactNode }) {
+/** Auth layout as in the mockup: 660px navy panel on the left, 490×590 card on the right (mobile: grey page, white card). */
+export function AuthShell({ children, below }: { children: ReactNode; below?: ReactNode }) {
   return (
     <div className="auth">
       <aside className="auth-hero">
-        <Logo />
-        <div>
-          <h2>
-            Sotuv jarayonini
-            <span>AI bilan nazorat qiling</span>
-          </h2>
-          <p>Leadlar, qo‘ng‘iroqlar, follow-up va sotuvchilar natijasi — bitta panelda.</p>
-        </div>
+        <div className="auth-brand">SalesAI</div>
+        <h2>
+          Sotuvni ko‘ring.
+          <span>Jamoani rivojlantiring.</span>
+        </h2>
+        <p>
+          Leadlar, qo‘ng‘iroqlar va AI tavsiyalari —
+          <br />
+          barchasi bir platformada.
+        </p>
         <ul>
           <li>
-            <Icon name="check" size={18} /> Meta leadlari avtomatik CRMga tushadi
+            <Icon name="check" size={23} /> Lead va sotuv nazorati
           </li>
           <li>
-            <Icon name="check" size={18} /> Har qo‘ng‘iroq bo‘yicha AI tahlil va maslahat
+            <Icon name="check" size={23} /> Dalillarga asoslangan AI tahlil
           </li>
           <li>
-            <Icon name="check" size={18} /> Sotuvchilar KPI va konversiyasi real vaqtda
+            <Icon name="check" size={23} /> Sotuvchi uchun mobil kabinet
           </li>
         </ul>
       </aside>
       <main className="auth-side">
-        <div className="auth-card">
-          <div className="auth-mobile-logo">
-            <Logo />
-          </div>
-          {children}
+        <div className="auth-mobile-logo">SalesAI</div>
+        <div className="auth-stack">
+          <div className="auth-card">{children}</div>
+          {below}
         </div>
       </main>
     </div>

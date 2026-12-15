@@ -56,14 +56,13 @@ export default function AdminLayout() {
         <nav className="nav">
           {NAV.map((n) => (
             <NavLink key={n.to} to={n.to} end={n.end}>
-              <Icon name={n.icon} size={17} />
+              <Icon name={n.icon} size={20} />
               {n.label}
-              {n.to === '/admin/messages' && unread > 0 && <span className="nav-badge">{unread}</span>}
             </NavLink>
           ))}
         </nav>
         <NavLink to="/admin/settings/company" className="side-company">
-          <Avatar name={state.settings.company.name.replace(/\s.*/, '')} size={32} tone="dark" />
+          <Avatar name={state.settings.company.name.replace(/\s.*/, '')} size={36} />
           <div className="grow">
             <b className="ellipsis">{state.settings.company.name}</b>
             <span>Admin kabineti</span>
@@ -123,7 +122,7 @@ function Topbar({ onMenu, unread }: { onMenu: () => void; unread: number }) {
         <Popover
           trigger={(_, toggle) => (
             <button className="icon-btn" aria-label={`Bildirishnomalar, ${unread} ta o‘qilmagan`} onClick={toggle}>
-              <Icon name="bell" />
+              <Icon name="bell" size={22} />
               {unread > 0 && <span className="dot-badge">{unread}</span>}
             </button>
           )}
@@ -178,7 +177,7 @@ function Topbar({ onMenu, unread }: { onMenu: () => void; unread: number }) {
       <Popover
         trigger={(_, toggle) => (
           <button className="user-btn" onClick={toggle} aria-label="Profil menyusi">
-            <Avatar name={me?.name ?? 'Admin'} size={34} />
+            <Avatar name={me?.name ?? 'Admin'} size={36} />
             <div className="user-meta">
               <b>{me?.name ?? 'Admin'}</b>
               <span>{me?.title ?? 'Boshqaruvchi'}</span>
@@ -343,7 +342,6 @@ function RangePicker() {
           }}
           aria-label={`Davr: ${fmtRange(state.range.from, state.range.to)}`}
         >
-          <Icon name="calendar" size={15} />
           <span className="range-text">{fmtRange(state.range.from, state.range.to)}</span>
         </button>
       )}

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
-import { Avatar, Button, Field, Input } from '../../components/ui'
+import { Button, Field, Input } from '../../components/ui'
 import { useDemo } from '../../store/store'
 import { isValidEmail } from '../../lib/format'
 import { AuthShell } from './AuthShell'
@@ -10,7 +10,6 @@ export default function Login() {
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [show, setShow] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
 
@@ -41,47 +40,23 @@ export default function Login() {
 
   return (
     <AuthShell>
-      <h1>Xush kelibsiz</h1>
-      <p>Hisobingizga kiring · demo rejim, parol tekshirilmaydi va saqlanmaydi</p>
-      <form className="form-stack" onSubmit={submit} noValidate>
+      <h1>Hisobga kirish</h1>
+      <p>Kompaniyangiz sotuv platformasiga xush kelibsiz.</p>
+      <form className="auth-form" onSubmit={submit} noValidate>
         <Field label="Email" error={errors.email}>
-          <Input type="email" autoComplete="username" placeholder="admin@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Input type="email" autoComplete="username" placeholder="name@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
         <Field label="Parol" error={errors.password}>
-          <div style={{ position: 'relative' }}>
-            <Input type={show ? 'text' : 'password'} autoComplete="current-password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} style={{ paddingRight: 64 }} />
-            <button type="button" className="link-btn" style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)' }} onClick={() => setShow((s) => !s)} aria-label={show ? 'Parolni yashirish' : 'Parolni ko‘rsatish'}>
-              {show ? 'Yashirish' : 'Ko‘rsatish'}
-            </button>
-          </div>
+          <Input type="password" autoComplete="current-password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
-        <div className="row-between small">
-          <span className="muted">admin@example.com yoki aziz@example.com</span>
-          <Link to="/reset-password" className="link-btn">
-            Parolni unutdingizmi?
-          </Link>
-        </div>
+        <Link to="/reset-password" className="auth-link">
+          Parolni unutdingizmi?
+        </Link>
         <Button type="submit" size="lg" block disabled={busy}>
           {busy ? 'Kirilmoqda…' : 'Kirish'}
         </Button>
       </form>
-      <div className="divider">yoki demo rol bilan kiring</div>
-      <div className="demo-roles">
-        <button type="button" className="demo-role" onClick={() => enter('u-admin')}>
-          <Avatar name="Admin" size={32} tone="dark" />
-          <span>
-            <b>Demo Admin</b>
-            <span>To‘liq boshqaruv paneli</span>
-          </span>
-        </button>
-        <button type="button" className="demo-role" onClick={() => enter('s1')}>
-          <Avatar name="Aziz Ismoilov" size={32} />
-          <span>
-            <b>Demo Sotuvchi</b>
-            <span>Aziz · mobil kabinet</span>
-          </span>
-        </button>
-      </div>
+      <p className="auth-note">Akkauntni admin taklifi orqali olasiz.</p>
     </AuthShell>
   )
 }

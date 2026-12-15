@@ -38,18 +38,19 @@ export default function ResetPassword() {
       ) : (
         <>
           <h1>Parolni tiklash</h1>
-          <p>Email manzilingizni kiriting — tiklash havolasini yuboramiz (demo: xat yuborilmaydi)</p>
-          <form className="form-stack" onSubmit={submit} noValidate>
+          <p>Kompaniyangiz sotuv platformasiga xush kelibsiz.</p>
+          <form className="auth-form reset" onSubmit={submit} noValidate>
             <Field label="Email" error={error}>
-              <Input type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
+              <Input type="email" autoComplete="email" placeholder="name@example.com" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
             </Field>
+            <p className="auth-hint">Emailga parolni tiklash havolasi yuboriladi.</p>
             <Button type="submit" size="lg" block disabled={phase === 'sending'}>
               {phase === 'sending' ? 'Yuborilmoqda…' : 'Havolani yuborish'}
             </Button>
-            <Link to="/login" className="link-btn" style={{ textAlign: 'center' }}>
-              ← Kirish sahifasiga qaytish
-            </Link>
           </form>
+          <Link to="/login" className="auth-link back">
+            Kirishga qaytish →
+          </Link>
         </>
       )}
     </AuthShell>

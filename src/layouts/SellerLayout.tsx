@@ -1,5 +1,5 @@
 import { Suspense, useEffect, type ReactNode } from 'react'
-import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Outlet, useLocation } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import { PageLoader } from '../components/PageLoader'
 
@@ -32,16 +32,10 @@ export default function SellerLayout() {
   )
 }
 
-export function SellerPage({ title, sub, back, action, children }: { title: ReactNode; sub?: ReactNode; back?: string | boolean; action?: ReactNode; children: ReactNode }) {
-  const navigate = useNavigate()
+export function SellerPage({ title, sub, action, children }: { title: ReactNode; sub?: ReactNode; back?: string | boolean; action?: ReactNode; children: ReactNode }) {
   return (
     <>
       <header className="seller-top">
-        {back && (
-          <button className="icon-btn" aria-label="Orqaga" onClick={() => (typeof back === 'string' ? navigate(back) : navigate(-1))} style={{ marginLeft: -8 }}>
-            <Icon name="chevronLeft" size={22} />
-          </button>
-        )}
         <div className="grow">
           <h1>{title}</h1>
           {sub && <div className="sub">{sub}</div>}
