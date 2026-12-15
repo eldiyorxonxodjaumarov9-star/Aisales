@@ -49,9 +49,9 @@ export default function Dashboard() {
         }
       />
 
-      <div className="kpi-grid">
-        <KpiCard label="Jami leadlar" value={fmtNum(k.leads)} delta={delta(k.leads, p.leads)} spark={series.leads} onClick={() => navigate('/admin/leads')} />
-        <KpiCard label="Qo‘ng‘iroqlar" value={fmtNum(k.calls)} delta={delta(k.calls, p.calls)} spark={series.calls} onClick={() => navigate('/admin/calls')} />
+      <div className="kpi-grid dash-kpis">
+        <KpiCard label={<><span className="hide-mobile">Jami leadlar</span><span className="show-mobile">Leadlar</span></>} value={fmtNum(k.leads)} delta={delta(k.leads, p.leads)} spark={series.leads} onClick={() => navigate('/admin/leads')} />
+        <KpiCard label={<><span className="hide-mobile">Qo‘ng‘iroqlar</span><span className="show-mobile">Qo‘ng‘iroq</span></>} value={fmtNum(k.calls)} delta={delta(k.calls, p.calls)} spark={series.calls} onClick={() => navigate('/admin/calls')} />
         <KpiCard label="Sotuvlar" value={fmtNum(k.sales)} delta={delta(k.sales, p.sales)} spark={series.sales} onClick={() => navigate('/admin/reports')} />
         <KpiCard label="Konversiya" value={fmtPct(k.conversion)} delta={k.conversion - p.conversion} spark={series.sales.map((s, i) => (series.leads[i] ? s / series.leads[i] : 0))} onClick={() => navigate('/admin/reports')} />
         <div className="hide-mobile" style={{ display: 'contents' }}>

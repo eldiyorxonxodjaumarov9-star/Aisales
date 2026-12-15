@@ -79,25 +79,21 @@ export default function AdminLayout() {
         </main>
       </div>
       <nav className="bottom-nav" aria-label="Mobil menyu">
-        <NavLink to="/admin" end>
-          <Icon name="dashboard" size={20} />
-          Bosh
-        </NavLink>
-        <NavLink to="/admin/leads">
-          <Icon name="leads" size={20} />
+        <NavLink to="/admin" end className={() => (location.pathname === '/admin' || location.pathname.startsWith('/admin/leads') ? 'active' : '')}>
+          <Icon name="leads" size={22} />
           Leadlar
         </NavLink>
         <NavLink to="/admin/calls">
-          <Icon name="phone" size={20} />
+          <Icon name="phone" size={22} />
           Qo‘ng‘iroq
         </NavLink>
         <NavLink to="/admin/reports">
-          <Icon name="chart" size={20} />
+          <Icon name="chart" size={22} />
           Statistika
         </NavLink>
-        <button type="button" onClick={() => setDrawer(true)}>
-          <Icon name="menu" size={20} />
-          Menyu
+        <button type="button" className={drawer ? 'active' : ''} onClick={() => setDrawer(true)} aria-label="Profil va bo‘limlar menyusi">
+          <Icon name="user" size={22} />
+          Profil
         </button>
       </nav>
     </div>

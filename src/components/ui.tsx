@@ -325,7 +325,7 @@ export function PageHeader({ title, subtitle, actions, back }: { title: ReactNod
   )
 }
 
-export function KpiCard({ label, value, delta, invert, spark, note, onClick }: { label: string; value: ReactNode; delta?: number; invert?: boolean; spark?: number[]; note?: ReactNode; onClick?: () => void }) {
+export function KpiCard({ label, value, delta, invert, spark, note, onClick }: { label: ReactNode; value: ReactNode; delta?: number; invert?: boolean; spark?: number[]; note?: ReactNode; onClick?: () => void }) {
   const good = delta === undefined ? true : invert ? delta <= 0 : delta >= 0
   const Tag = onClick ? 'button' : 'div'
   return (
