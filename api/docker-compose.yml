@@ -1,0 +1,30 @@
+# Local PostgreSQL for SalesAI API development only.
+# Does not touch other project databases.
+# Host port 5433 avoids clashing with a default Postgres on 5432.
+#
+# Usage:
+#   docker compose up -d
+#   docker compose down
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: salesai-postgres
+    restart: unless-stopped
+    ports:
+      - '5433:5432'
+    environment:
+      POSTGRES_USER: salesai
+      POSTGRES_PASSWORD: salesai_dev_password
+      POSTGRES_DB: salesai_dev
+    volumes:
+      - salesai_pg_data:/var/lib/postgresql/data
+      - ./docker/postgres/init-databases.sql:/docker-entrypoint-initdb.d/01-init-databases.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U salesai -d salesai_dev']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  salesai_pg_data:

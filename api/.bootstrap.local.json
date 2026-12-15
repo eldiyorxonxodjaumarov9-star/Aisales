@@ -1,0 +1,22 @@
+{
+  "company": {
+    "name": "SalesAI Dev",
+    "slug": "salesai-dev"
+  },
+  "admin": {
+    "email": "admin@salesai.local",
+    "name": "Dev Admin",
+    "password": "eqpD5BjG68NknU8MaMTSspZF"
+  },
+  "seller": {
+    "email": "seller@salesai.local",
+    "name": "Dev Seller",
+    "password": "t8HRBS6BvP67i7nChfgquB57"
+  },
+  "forceResetPasswords": true,
+  "seller2": {
+    "email": "seller2@salesai.local",
+    "name": "Dev Seller 2",
+    "password": "Seller2-f8sh2j0evqk-Xx9!"
+  }
+}
