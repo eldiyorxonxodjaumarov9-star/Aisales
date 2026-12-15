@@ -1,13 +1,12 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Icon } from '../../components/Icon'
 import { Badge, Button, Card, PageHeader, Pagination, ResultBadge, Select, StateBlock } from '../../components/ui'
 import { RESULT_META } from '../../lib/meta'
 import { useDemo } from '../../store/store'
 import { useDialogs } from '../../dialogs/Dialogs'
 import { fmtDateTime, fmtDuration } from '../../lib/format'
 
-const PER_PAGE = 8
+const PER_PAGE = 7
 
 export default function Calls() {
   const { state } = useDemo()
@@ -29,8 +28,7 @@ export default function Calls() {
       (!result || c.result === result) &&
       (!ai || c.aiStatus === ai),
   )
-  const pages = Math.max(1, Math.ceil(list.length / PER_PAGE))
-  const cur = Math.min(page, pages)
+  const cur = Math.min(page, Math.max(1, Math.ceil(list.length / PER_PAGE)))
   const reset = (fn: () => void) => {
     fn()
     setPage(1)
@@ -41,51 +39,55 @@ export default function Calls() {
       <PageHeader
         title="Qo‘ng‘iroqlar"
         subtitle="Audio, transkript va AI tahlilini ko‘rib chiqing"
-        actions={
-          <Button variant="secondary" icon="download" onClick={() => dialogs.exportData({ dataset: 'calls' })}>
-            Eksport
-          </Button>
-        }
       />
-      <div className="toolbar">
-        <label className="input-icon">
-          <Icon name="search" size={16} />
+      <div className="filters-row">
+        <label className="input-icon plain">
           <input className="input" type="search" placeholder="Mijozni qidirish..." aria-label="Mijozni qidirish" value={q} onChange={(e) => reset(() => setQ(e.target.value))} />
         </label>
-        <Select className="half" aria-label="Sotuvchi" value={seller} onChange={(e) => reset(() => setSeller(e.target.value))} options={[{ value: '', label: 'Barcha sotuvchilar' }, ...state.sellers.filter((s) => s.role === 'seller').map((s) => ({ value: s.id, label: s.name }))]} />
-        <Select className="half" aria-label="Natija" value={result} onChange={(e) => reset(() => setResult(e.target.value))} options={[{ value: '', label: 'Barcha natijalar' }, ...Object.entries(RESULT_META).map(([value, m]) => ({ value, label: m.label }))]} />
+        <Select aria-label="Sotuvchi" value={seller} onChange={(e) => reset(() => setSeller(e.target.value))} options={[{ value: '', label: 'Barcha sotuvchilar' }, ...state.sellers.filter((s) => s.role === 'seller').map((s) => ({ value: s.id, label: s.name }))]} />
+        <Select aria-label="Natija" value={result} onChange={(e) => reset(() => setResult(e.target.value))} options={[{ value: '', label: 'Barcha natijalar' }, ...Object.entries(RESULT_META).map(([value, m]) => ({ value, label: m.label }))]} />
         <Select
           aria-label="AI holati"
           value={ai}
           onChange={(e) => reset(() => setAi(e.target.value))}
           options={[
-            { value: '', label: 'AI holati: barchasi' },
+            { value: '', label: 'AI holati' },
             { value: 'ready', label: 'Tayyor' },
             { value: 'queued', label: 'Navbatda' },
             { value: 'none', label: 'Tahlil yo‘q' },
           ]}
         />
+        <Button onClick={() => dialogs.addLead()}>+ Lead qo‘shish</Button>
       </div>
-      <Card title="Qo‘ng‘iroqlar ro‘yxati" subtitle={`${list.length} ta qo‘ng‘iroq`} pad={false}>
+      <Card
+        title="Qo‘ng‘iroqlar ro‘yxati"
+        pad={false}
+        className="table-card calls-card"
+        action={
+          <button className="card-link" onClick={() => reset(() => (setQ(''), setSeller(''), setResult(''), setAi('')))}>
+            Barchasini ko‘rish →
+          </button>
+        }
+      >
         {list.length === 0 ? (
           <StateBlock kind="empty" title="Qo‘ng‘iroq topilmadi" text="Filtrlarni o‘zgartirib ko‘ring." action={<Button variant="soft" onClick={() => reset(() => (setQ(''), setSeller(''), setResult(''), setAi('')))}>Filtrlarni tozalash</Button>} />
         ) : (
           <div className="table-wrap">
-            <table className="table">
+            <table className="table table-lg">
               <thead>
                 <tr>
-                  <th>Mijoz</th>
-                  <th>Sotuvchi</th>
-                  <th>Sana / vaqt</th>
-                  <th>Davomiylik</th>
-                  <th>Natija</th>
+                  <th style={{ width: '22%' }}>Mijoz</th>
+                  <th style={{ width: '13%' }}>Sotuvchi</th>
+                  <th style={{ width: '19%' }}>Sana / vaqt</th>
+                  <th style={{ width: '13%' }}>Davomiylik</th>
+                  <th style={{ width: '16%' }}>Natija</th>
                   <th>AI holati</th>
                 </tr>
               </thead>
               <tbody>
                 {list.slice((cur - 1) * PER_PAGE, cur * PER_PAGE).map((c) => (
                   <tr key={c.id} className="row-link" onClick={() => navigate(c.aiStatus === 'ready' ? `/admin/calls/${c.id}` : `/admin/leads/${c.leadId}`)}>
-                    <td className="strong">{leadName(c.leadId)}</td>
+                    <td className="cell-strong">{leadName(c.leadId)}</td>
                     <td>{sellerName(c.sellerId)}</td>
                     <td>{fmtDateTime(c.startedAt)}</td>
                     <td>{fmtDuration(c.duration)}</td>
@@ -99,7 +101,7 @@ export default function Calls() {
             </table>
           </div>
         )}
-        {list.length > 0 && <Pagination page={cur} total={list.length} perPage={PER_PAGE} onChange={setPage} label={`${list.length} ta natija · ${cur}/${pages}`} />}
+        {list.length > 0 && <Pagination page={cur} total={list.length} perPage={PER_PAGE} onChange={setPage} />}
       </Card>
     </>
   )

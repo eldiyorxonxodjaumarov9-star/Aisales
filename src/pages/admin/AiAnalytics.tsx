@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Avatar, Badge, Button, Card, Modal, PageHeader, ResultBadge, StateBlock } from '../../components/ui'
+import { Badge, Button, Card, Modal, PageHeader, ResultBadge, StateBlock } from '../../components/ui'
 import { BarList, Donut } from '../../components/charts'
 import { useToast } from '../../components/toast'
 import { useDemo } from '../../store/store'
-import { aiInsights, inRange, lossReasons, sellerStats } from '../../store/metrics'
+import { aiInsights, inRange, lossReasons } from '../../store/metrics'
 import { hashString } from '../../store/analysis'
 import type { Call } from '../../store/types'
 import { fmtRelativeDay, fmtTime } from '../../lib/format'
@@ -32,10 +32,10 @@ export default function AiAnalytics() {
   const totalObj = Math.max(1, price.length + notNeeded.length + thinking.length + delivery.length + quality.length)
   const objections = [
     { label: 'Narx qimmat', value: Math.round((price.length / totalObj) * 100), suffix: '%', color: '#E84C61' },
-    { label: 'Hozir kerak emas', value: Math.round((notNeeded.length / totalObj) * 100), suffix: '%', color: '#F6B755' },
+    { label: 'Hozir kerak emas', value: Math.round((notNeeded.length / totalObj) * 100), suffix: '%', color: '#C88C18' },
     { label: 'Boshqa variantni ko‘raman', value: Math.round((thinking.length / totalObj) * 100), suffix: '%', color: '#885CF6' },
-    { label: 'Yetkazish muddati', value: Math.round((delivery.length / totalObj) * 100), suffix: '%', color: '#46B9E8' },
-    { label: 'Sifat haqida savol', value: Math.round((quality.length / totalObj) * 100), suffix: '%', color: '#245CFF' },
+    { label: 'Yetkazish muddati', value: Math.round((delivery.length / totalObj) * 100), suffix: '%', color: '#245CFF' },
+    { label: 'Sifat haqida savol', value: Math.round((quality.length / totalObj) * 100), suffix: '%', color: '#13AC80' },
   ]
   const noClosing = calls.filter((c) => !c.analysis!.closingFound && c.result !== 'noanswer')
   const overdueLeadIds = [...new Set(state.followups.filter((f) => !f.done && new Date(f.due).getTime() < now).map((f) => f.leadId))]
@@ -44,7 +44,6 @@ export default function AiAnalytics() {
     { title: '02 · Follow-up', text: 'Kechikkan leadlarni tekshirish va qayta taqsimlash.', detail: `${overdueLeadIds.length} ta leadda follow-up muddati o‘tgan. Ularni bugun qayta taqsimlash yoki vaqtini ko‘chirish tavsiya etiladi.`, calls: [] as Call[] },
     { title: '03 · Closing', text: 'Suhbat oxirida aniq taklif va keyingi qadamni belgilash.', detail: 'Closing savoli topilmagan suhbatlarda mijoz bilan keyingi qadam kelishilmagan. Har suhbat oxirida aniq savol bering.', calls: noClosing },
   ]
-  const sellers = state.sellers.filter((s) => s.role === 'seller' && s.status === 'active').map((s) => ({ s, st: sellerStats(state, s.id, range) }))
   const leadName = (id: string) => state.leads.find((l) => l.id === id)?.name ?? id
 
   const refresh = () => {
@@ -62,12 +61,9 @@ export default function AiAnalytics() {
         title="AI tahlil"
         subtitle="O‘lchanadigan signallar, yo‘qotish sabablari va tavsiyalar"
         actions={
-          <>
-            <Badge tone="gray">Yangilandi · {fmtTime(updatedAt)}</Badge>
-            <Button variant="secondary" icon="refresh" onClick={refresh} disabled={loading}>
-              Qayta hisoblash
-            </Button>
-          </>
+          <button className="badge badge-blue updated-pill" onClick={refresh} disabled={loading} title="Qayta hisoblash">
+            Yangilandi · {fmtTime(updatedAt)}
+          </button>
         }
       />
       {loading ? (
@@ -80,74 +76,41 @@ export default function AiAnalytics() {
         </Card>
       ) : (
         <>
-          <div className="grid cols-3 mb">
-            <Card title="AI umumiy xulosasi" subtitle={`${calls.length} ta tahlil qilingan suhbat`}>
-              <ul className="bullets">
-                {insights.map((i) => (
-                  <li key={i.text}>
-                    <i className={i.tone === 'red' ? 'bg-red' : i.tone === 'green' ? 'bg-green' : 'bg-amber'} />
-                    {i.text}
-                  </li>
-                ))}
-              </ul>
-              <Button variant="soft" block style={{ marginTop: 16 }} onClick={() => navigate('/admin/calls')}>
-                Qo‘ng‘iroqlarni ko‘rish →
-              </Button>
+          <Card title="AI umumiy xulosasi" className="mb ai-summary-card">
+            <ul className="bullets">
+              {insights.map((i) => (
+                <li key={i.text}>
+                  <i className={i.tone === 'red' ? 'bg-red' : i.tone === 'green' ? 'bg-green' : 'bg-amber'} />
+                  {i.text}
+                </li>
+              ))}
+            </ul>
+            <button className="btn btn-soft btn-block bar-btn" onClick={() => navigate('/admin/calls')}>
+              Batafsil AI tahlil →
+            </button>
+          </Card>
+          <div className="grid cols-2 mb">
+            <Card title="Yo‘qotilgan leadlar sababi" className="ai-row-card">
+              <Donut items={loss.items} center={String(loss.total)} sub="Leadlar" size={170} onSelect={() => navigate('/admin/leads?status=lost')} />
             </Card>
-            <Card title="Yo‘qotilgan leadlar sababi">
-              <Donut items={loss.items} center={String(loss.total)} sub="Leadlar" size={130} onSelect={() => navigate('/admin/leads?status=lost')} />
-            </Card>
-            <Card title="Mijozlarning asosiy e’tirozlari">
-              <BarList items={objections} max={100} />
+            <Card title="Mijozlarning asosiy e’tirozlari" className="ai-row-card">
+              <BarList items={objections} inline />
             </Card>
           </div>
-          <Card title="Jamoaga tavsiya va trening" className="mb">
-            <div className="grid cols-3">
+          <Card title="Jamoaga tavsiya va trening">
+            <div className="grid cols-3 recs">
               {recs.map((r, i) => (
-                <div key={r.title} className="soft-box stack-sm">
-                  <div className="row-between">
-                    <b className="text-blue">{r.title}</b>
+                <div key={r.title} className="rec">
+                  <b className="rec-title">
+                    {r.title}
                     {sent[i] && <Badge tone="green">Yuborildi</Badge>}
-                  </div>
+                  </b>
                   <p>{r.text}</p>
-                  <button className="link-btn" onClick={() => setRec(i)}>
+                  <button className="btn btn-soft btn-md btn-block" onClick={() => setRec(i)}>
                     Tavsiyani ochish →
                   </button>
                 </div>
               ))}
-            </div>
-          </Card>
-          <Card title="Sotuvchilar bo‘yicha AI signallari" pad={false}>
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Sotuvchi</th>
-                    <th>Suhbatlar</th>
-                    <th>Ehtiyojni aniqlash</th>
-                    <th>E’tiroz bilan ishlash</th>
-                    <th>Closing</th>
-                    <th>Closing savolisiz</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sellers.map(({ s, st }) => (
-                    <tr key={s.id} className="row-link" onClick={() => navigate(`/admin/sellers/${s.id}`)}>
-                      <td>
-                        <div className="person">
-                          <Avatar name={s.name} size={28} />
-                          <span className="person-name">{s.name}</span>
-                        </div>
-                      </td>
-                      <td>{st.calls}</td>
-                      <td className={st.needs >= 75 ? 'text-green' : st.needs >= 55 ? 'text-amber' : 'text-red'}>{st.needs}%</td>
-                      <td className={st.objection >= 75 ? 'text-green' : st.objection >= 55 ? 'text-amber' : 'text-red'}>{st.objection}%</td>
-                      <td className={st.closing >= 75 ? 'text-green' : st.closing >= 55 ? 'text-amber' : 'text-red'}>{st.closing}%</td>
-                      <td>{st.noClosingPct}%</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
             </div>
           </Card>
         </>

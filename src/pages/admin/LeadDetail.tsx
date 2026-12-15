@@ -1,11 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Icon } from '../../components/Icon'
-import { Avatar, Badge, Button, Card, Field, Modal, PageHeader, ResultBadge, Select, StateBlock, Textarea } from '../../components/ui'
+import { useNavigate, useParams } from 'react-router-dom'
+import { Avatar, Badge, Button, Card, Field, Input, Modal, PageHeader, Popover, Select, StateBlock, Textarea } from '../../components/ui'
 import { useToast } from '../../components/toast'
 import { useDemo } from '../../store/store'
 import { useDialogs } from '../../dialogs/Dialogs'
-import { StatusPicker } from './Leads'
 import type { CallResult, Lead } from '../../store/types'
 import { fmtDate, fmtDuration, fmtRelativeDay, fmtTime } from '../../lib/format'
 import { RESULT_META, tempOf } from '../../lib/meta'
@@ -19,7 +17,6 @@ export default function LeadDetail() {
   const toast = useToast()
   const [note, setNote] = useState('')
   const [noteErr, setNoteErr] = useState('')
-  const [allHistory, setAllHistory] = useState(false)
   const [calling, setCalling] = useState(false)
   const now = useNow()
   const lead = state.leads.find((l) => l.id === id)
@@ -31,49 +28,32 @@ export default function LeadDetail() {
     )
   const seller = state.sellers.find((s) => s.id === lead.sellerId)
   const calls = state.calls.filter((c) => c.leadId === lead.id)
-  const fus = state.followups.filter((f) => f.leadId === lead.id).sort((a, b) => a.due.localeCompare(b.due))
-  const next = fus.find((f) => !f.done)
+  const next = state.followups.filter((f) => f.leadId === lead.id && !f.done).sort((a, b) => a.due.localeCompare(b.due))[0]
   const campaign = state.campaigns.find((c) => c.id === lead.campaignId)
   const history = [...lead.history].reverse()
   const temp = tempOf(lead.score)
-  const sale = state.sales.find((s) => s.leadId === lead.id)
 
   return (
     <>
       <PageHeader
-        back={
-          <button className="back-link" onClick={() => navigate(-1)}>
-            <Icon name="chevronLeft" size={14} /> Orqaga
-          </button>
-        }
         title="Lead tafsiloti"
         subtitle="Lead tarixi, AI bahosi va keyingi harakat"
         actions={
-          <>
-            <Button variant="secondary" icon="user" onClick={() => dialogs.assign([lead.id])}>
-              Biriktirish
-            </Button>
-            {lead.status !== 'won' && (
-              <Button variant="secondary" icon="check" onClick={() => dialogs.sale(lead.id)}>
-                Sotuvni yakunlash
-              </Button>
-            )}
-            <Button variant="secondary" icon="edit" onClick={() => dialogs.editLead(lead)}>
-              Tahrirlash
-            </Button>
-          </>
+          <Button variant="secondary" className="btn-edit" onClick={() => dialogs.editLead(lead)}>
+            Tahrirlash
+          </Button>
         }
       />
       <div className="detail-grid">
-        <Card>
-          <div className="strong" style={{ fontSize: 15 }}>{lead.name}</div>
-          <div className="small muted">
+        <Card className="lead-info-card">
+          <div className="card-title">{lead.name}</div>
+          <div className="card-sub">
             Lead #{lead.id} · {fmtDate(lead.createdAt)}
           </div>
-          <div className="row" style={{ marginTop: 18, gap: 14 }}>
+          <div className="lead-id">
             <Avatar name={lead.name} size={48} />
             <div>
-              <div style={{ fontSize: 18, fontWeight: 700 }}>{lead.name}</div>
+              <div className="lead-id-name">{lead.name}</div>
               <Badge tone={temp.tone}>{temp.label} lead</Badge>
             </div>
           </div>
@@ -82,12 +62,6 @@ export default function LeadDetail() {
               <dt>Telefon</dt>
               <dd>{lead.phone}</dd>
             </div>
-            {lead.email && (
-              <div>
-                <dt>Email</dt>
-                <dd>{lead.email}</dd>
-              </div>
-            )}
             <div>
               <dt>Manba</dt>
               <dd>
@@ -101,10 +75,9 @@ export default function LeadDetail() {
             </div>
             <div>
               <dt>Sotuvchi</dt>
-              <dd className="row-between">
-                {seller ? <Link to={`/admin/sellers/${seller.id}`}>{seller.name}</Link> : <span className="muted">Biriktirilmagan</span>}
-                <button className="link-btn" onClick={() => dialogs.assign([lead.id])}>
-                  O‘zgartirish
+              <dd>
+                <button className="inline-link" onClick={() => dialogs.assign([lead.id])} title="Sotuvchini o‘zgartirish">
+                  {seller ? seller.name : 'Biriktirilmagan'}
                 </button>
               </dd>
             </div>
@@ -123,151 +96,126 @@ export default function LeadDetail() {
             <div>
               <dt>Status</dt>
               <dd>
-                <StatusPicker lead={lead} />
+                <StatusText lead={lead} />
               </dd>
             </div>
-            {sale && (
-              <div>
-                <dt>Sotuv</dt>
-                <dd className="text-green strong">
-                  {sale.product} · {sale.amount.toLocaleString('en-US')} so‘m
-                </dd>
-              </div>
-            )}
           </dl>
-          <Button block icon="phone" onClick={() => setCalling(true)}>
+          <Button block onClick={() => setCalling(true)}>
             Qo‘ng‘iroq qilish
           </Button>
         </Card>
 
-        <div className="stack" style={{ gap: 14 }}>
-          <Card
-            title="Keyingi harakat"
-            action={
-              <Button variant="soft" size="sm" icon="plus" onClick={() => dialogs.followup({ leadId: lead.id })}>
+        <div className="detail-main">
+          <Card className="next-card">
+            <div className="next-body">
+              <div>
+                <h3 className="card-title">Keyingi harakat</h3>
+                {next ? (
+                  <>
+                    <Badge tone={new Date(next.due).getTime() < now ? 'red' : 'blue'}>
+                      {next.kind === 'call' ? 'Qo‘ng‘iroq' : next.kind === 'offer' ? 'Taklif' : 'Follow-up'} · {fmtRelativeDay(next.due).toLowerCase()}
+                    </Badge>
+                    <p className="next-note">{next.note}</p>
+                  </>
+                ) : (
+                  <p className="next-note">Rejalashtirilgan harakat yo‘q.</p>
+                )}
+              </div>
+              <Button variant="soft" className="btn-200" onClick={() => dialogs.followup(next ? { followupId: next.id } : { leadId: lead.id })}>
                 Follow-up qo‘yish
               </Button>
-            }
-          >
-            {next ? (
-              <div className="row-between wrap">
-                <div className="stack-sm">
-                  <Badge tone={new Date(next.due).getTime() < now ? 'red' : 'blue'}>
-                    {next.kind === 'call' ? 'Qo‘ng‘iroq' : next.kind === 'offer' ? 'Taklif' : 'Follow-up'} · {fmtRelativeDay(next.due).toLowerCase()}
-                  </Badge>
-                  <span className="muted">{next.note}</span>
-                </div>
-                <div className="row">
-                  <Button size="sm" variant="secondary" onClick={() => dialogs.followup({ followupId: next.id })}>
-                    Ko‘chirish
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="success"
-                    icon="check"
-                    onClick={() => {
-                      actions.toggleFollowupDone(next.id)
-                      toast('Follow-up bajarildi')
-                    }}
-                  >
-                    Bajarildi
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <p className="muted">Rejalashtirilgan harakat yo‘q. Follow-up qo‘yib, keyingi qadamni belgilang.</p>
-            )}
-            {fus.filter((f) => f !== next).length > 0 && (
-              <ul className="list" style={{ marginTop: 10 }}>
-                {fus
-                  .filter((f) => f !== next)
-                  .slice(-3)
-                  .map((f) => (
-                    <li key={f.id} className="list-row small">
-                      <Icon name={f.done ? 'check' : 'clock'} size={14} className={f.done ? 'text-green' : 'muted'} />
-                      <span className="grow">
-                        {fmtRelativeDay(f.due)} · {f.note}
-                      </span>
-                      <button className="link-btn" onClick={() => actions.toggleFollowupDone(f.id)}>
-                        {f.done ? 'Qayta ochish' : 'Bajarildi'}
-                      </button>
-                    </li>
-                  ))}
-              </ul>
-            )}
+            </div>
           </Card>
 
-          <div className="grid cols-2">
-            <Card title="Faoliyat tarixi" action={history.length > 6 && <button className="link-btn" onClick={() => setAllHistory((x) => !x)}>{allHistory ? 'Kamroq' : `Barchasi (${history.length})`}</button>}>
-              <ul className="timeline">
-                {(allHistory ? history : history.slice(0, 6)).map((h) => (
+          <Card title="Faoliyat tarixi" className="history-card">
+            <ul className="timeline">
+              {history.slice(0, 4).map((h) => {
+                const call = h.title.startsWith('Qo‘ng‘iroq') ? calls.find((c) => c.aiStatus === 'ready' && Math.abs(new Date(c.startedAt).getTime() - new Date(h.at).getTime()) < 3600e3) : undefined
+                return (
                   <li key={h.id}>
                     <span className="tl-dot" />
                     <span className="tl-time">{fmtRelativeDay(h.at).includes('Bugun') ? fmtTime(h.at) : fmtDate(h.at).slice(0, 5)}</span>
                     <div>
-                      <b>{h.title}</b>
+                      {call ? (
+                        <button className="inline-link" onClick={() => navigate(`/admin/calls/${call.id}`)}>
+                          <b>{h.title}</b>
+                        </button>
+                      ) : (
+                        <b>{h.title}</b>
+                      )}
                       <span>{h.detail}</span>
                     </div>
                   </li>
-                ))}
-              </ul>
-            </Card>
-            <Card title="Qo‘ng‘iroqlar" subtitle={`${calls.length} ta qo‘ng‘iroq`}>
-              {calls.length === 0 && <p className="muted">Hali qo‘ng‘iroq qilinmagan.</p>}
-              <ul className="list">
-                {calls.slice(0, 5).map((c) => (
-                  <li key={c.id}>
-                    <button className="list-row btn-row" onClick={() => c.aiStatus === 'ready' && navigate(`/admin/calls/${c.id}`)} disabled={c.aiStatus !== 'ready'} style={{ cursor: c.aiStatus === 'ready' ? 'pointer' : 'default' }}>
-                      <Icon name="phone" size={16} className="muted" />
-                      <div className="grow">
-                        <div className="strong">{fmtRelativeDay(c.startedAt)}</div>
-                        <div className="small muted">
-                          {fmtDuration(c.duration)} · {c.aiStatus === 'ready' ? 'AI tahlil tayyor →' : c.aiStatus === 'queued' ? 'AI navbatda…' : 'AI tahlil yo‘q'}
-                        </div>
-                      </div>
-                      <ResultBadge result={c.result} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-          </div>
+                )
+              })}
+            </ul>
+          </Card>
 
-          <Card title="Izohlar">
-            <div className="stack">
-              {lead.notes.length === 0 && <p className="muted">Hali izoh yo‘q.</p>}
-              {lead.notes.map((n) => (
-                <div key={n.id} className="note">
+          <Card title="Izohlar" className="notes-card">
+            {lead.notes.length === 0 ? (
+              <p className="notes-text">Hali izoh yo‘q.</p>
+            ) : (
+              lead.notes.slice(-1).map((n) => (
+                <p key={n.id} className="notes-text" title={`${n.author} · ${fmtRelativeDay(n.at)}`}>
                   {n.text}
-                  <small>
-                    {n.author} · {fmtRelativeDay(n.at)}
-                  </small>
-                </div>
-              ))}
-              <form
-                className="row"
-                style={{ alignItems: 'flex-start' }}
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  if (note.trim().length < 2) return setNoteErr('Izoh matnini yozing')
-                  actions.addNote(lead.id, note)
-                  setNote('')
-                  toast('Izoh qo‘shildi')
-                }}
-              >
-                <Field label="Yangi izoh" error={noteErr} className="grow">
-                  <Textarea rows={2} style={{ minHeight: 44 }} placeholder="Izoh yozing..." value={note} onChange={(e) => (setNote(e.target.value), setNoteErr(''))} />
-                </Field>
-                <Button type="submit" style={{ marginTop: 22 }}>
-                  Qo‘shish
-                </Button>
-              </form>
-            </div>
+                </p>
+              ))
+            )}
+            <form
+              className="note-form"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (note.trim().length < 2) return setNoteErr('Izoh matnini yozing')
+                actions.addNote(lead.id, note)
+                setNote('')
+                toast('Izoh qo‘shildi')
+              }}
+            >
+              <Field label="Yangi izoh" error={noteErr} className="grow">
+                <Input placeholder="Izoh yozing..." value={note} onChange={(e) => (setNote(e.target.value), setNoteErr(''))} />
+              </Field>
+              <Button type="submit">Qo‘shish</Button>
+            </form>
           </Card>
         </div>
       </div>
       {calling && <DemoCallModal lead={lead} onClose={() => setCalling(false)} />}
     </>
+  )
+}
+
+function StatusText({ lead }: { lead: Lead }) {
+  const { state, actions } = useDemo()
+  const toast = useToast()
+  const dialogs = useDialogs()
+  return (
+    <Popover
+      align="left"
+      trigger={(_, toggle) => (
+        <button type="button" className="inline-link" onClick={toggle} aria-label={`Statusni o‘zgartirish: ${lead.name}`}>
+          {state.statuses.find((s) => s.key === lead.status)?.label ?? lead.status}
+        </button>
+      )}
+    >
+      {(close) => (
+        <div className="menu">
+          {state.statuses.map((s) => (
+            <button
+              key={s.key}
+              onClick={() => {
+                close()
+                if (s.key === lead.status) return
+                if (s.key === 'won') return dialogs.sale(lead.id)
+                actions.setLeadStatus(lead.id, s.key)
+                toast(`${lead.name}: ${s.label}`)
+              }}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </Popover>
   )
 }
 

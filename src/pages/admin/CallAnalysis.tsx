@@ -1,11 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Icon } from '../../components/Icon'
 import { AudioPlayer } from '../../components/AudioPlayer'
-import { Badge, Button, Card, Field, Modal, PageHeader, Progress, ResultBadge, StateBlock, Textarea } from '../../components/ui'
+import { Badge, Button, Card, Field, Modal, PageHeader, Progress, StateBlock, Textarea } from '../../components/ui'
 import { useToast } from '../../components/toast'
 import { useDemo } from '../../store/store'
-import { useDialogs } from '../../dialogs/Dialogs'
 import type { Analysis, Call } from '../../store/types'
 import { fmtDate, fmtDuration, fmtTime } from '../../lib/format'
 import { toneOf } from '../../lib/meta'
@@ -42,8 +40,6 @@ export default function CallAnalysis() {
 
 function CallAnalysisView({ call }: { call: Call }) {
   const { state, actions } = useDemo()
-  const navigate = useNavigate()
-  const dialogs = useDialogs()
   const toast = useToast()
   const [time, setTime] = useState(0)
   const [seek, setSeek] = useState<{ t: number; key: number }>()
@@ -58,24 +54,8 @@ function CallAnalysisView({ call }: { call: Call }) {
   return (
     <>
       <PageHeader
-        back={
-          <button className="back-link" onClick={() => navigate(-1)}>
-            <Icon name="chevronLeft" size={14} /> Orqaga
-          </button>
-        }
         title="Qo‘ng‘iroq tahlili"
         subtitle={`${lead?.name} · ${seller?.name} · ${fmtDate(call.startedAt)}, ${fmtTime(call.startedAt)} · ${fmtDuration(call.duration)}`}
-        actions={
-          <>
-            <ResultBadge result={call.result} />
-            <Button variant="secondary" onClick={() => navigate(`/admin/leads/${call.leadId}`)}>
-              Leadni ochish
-            </Button>
-            <Button icon="calendar" onClick={() => dialogs.followup({ leadId: call.leadId })}>
-              Follow-up qo‘yish
-            </Button>
-          </>
-        }
       />
       {!a ? (
         <Card>
@@ -86,17 +66,16 @@ function CallAnalysisView({ call }: { call: Call }) {
           )}
         </Card>
       ) : (
-        <div className="grid cols-2" style={{ alignItems: 'start' }}>
-          <Card title="Audio va transkript">
+        <div className="call-grid">
+          <Card title="Audio va transkript" className="call-card">
             <AudioPlayer id={call.id} duration={call.duration} onTime={setTime} seek={seek} />
-            <div className="row wrap" style={{ margin: '14px 0 8px' }}>
+            <div className="call-lang">
               <Badge tone="blue">O‘zbekcha</Badge>
-              <span className="small muted">2 suhbatdosh · 96% aniqlik · namunaviy audio</span>
+              <span>2 suhbatdosh · 96% aniqlik</span>
             </div>
             <Transcript a={a} time={time} onSeek={jump} sellerName={sName} />
           </Card>
-          <div className="stack" style={{ gap: 14 }}>
-            <Card title="AI Call Analysis" subtitle="AI taxminlari · suhbatdan olingan dalillar bilan">
+          <Card title="AI Call Analysis" subtitle="AI taxminlari · suhbatdan olingan dalillar bilan" className="call-card">
               <div className="metric-tiles">
                 <div className="metric-tile">
                   <span>Qiziqish</span>
@@ -115,7 +94,7 @@ function CallAnalysisView({ call }: { call: Call }) {
                   <b className={a.priceObjection ? 'text-red' : 'text-green'}>{a.priceObjection ? 'Mavjud' : 'Yo‘q'}</b>
                 </div>
               </div>
-              <h4 style={{ margin: '18px 0 12px', fontSize: 14 }}>Sotuvchining o‘lchanadigan signallari</h4>
+              <h4 className="signals-title">Sotuvchining o‘lchanadigan signallari</h4>
               <Signal label="Muloqot sifati" value={a.quality} note={`Sotuvchi / mijoz gapirish nisbati: ${a.talkRatio[0]}% / ${a.talkRatio[1]}%`} />
               <Signal
                 label="Ehtiyojni aniqlash"
@@ -151,8 +130,7 @@ function CallAnalysisView({ call }: { call: Call }) {
                 }
               />
               <Signal label="Sotuvni yopish" value={a.closing} note={a.closingFound ? 'Aniq closing savoli berilgan' : 'Aniq closing savoli topilmadi · tekshirish kerak'} />
-            </Card>
-            <div className="soft-box">
+            <div className="soft-box ai-summary">
               <div className="row-between">
                 <h4 style={{ fontSize: 14 }}>AI xulosa va keyingi qadam</h4>
                 {call.reviewedSummary && <Badge tone="green">Admin tekshirgan</Badge>}
@@ -168,7 +146,7 @@ function CallAnalysisView({ call }: { call: Call }) {
                 AI xulosasini tekshirish / tuzatish →
               </button>
             </div>
-          </div>
+          </Card>
         </div>
       )}
       <Modal

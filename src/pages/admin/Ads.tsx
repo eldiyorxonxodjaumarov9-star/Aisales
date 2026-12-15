@@ -1,25 +1,17 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Badge, Button, Card, KpiCard, PageHeader, Pagination, Toggle } from '../../components/ui'
+import { Badge, Button, Card, KpiCard, PageHeader, StateBlock } from '../../components/ui'
 import { LineChart } from '../../components/charts'
-import { useToast } from '../../components/toast'
 import { useDemo } from '../../store/store'
-import { useDialogs } from '../../dialogs/Dialogs'
 import { campaignStats, delta, inRange, previousRange, rangeDays } from '../../store/metrics'
-import { dayKey, fmtMoney, fmtNum, fmtPct } from '../../lib/format'
-
-const PER_PAGE = 4
+import { dayKey, fmtNum, fmtPct } from '../../lib/format'
 
 export default function Ads() {
   const { state } = useDemo()
   const navigate = useNavigate()
-  const toast = useToast()
-  const dialogs = useDialogs()
-  const [paused, setPaused] = useState<Record<string, boolean>>({})
-  const [page, setPage] = useState(1)
-  const [sort, setSort] = useState<'leads' | 'conversion'>('leads')
+  const [all, setAll] = useState(false)
   const range = state.range
-  const stats = campaignStats(state, range).sort((a, b) => (sort === 'leads' ? b.leads - a.leads : b.conversion - a.conversion))
+  const stats = campaignStats(state, range).sort((a, b) => b.leads - a.leads)
   const prev = campaignStats(state, previousRange(range))
   const sum = (arr: typeof stats, k: 'leads' | 'sales') => arr.reduce((a, c) => a + c[k], 0)
   const leads = sum(stats, 'leads')
@@ -34,109 +26,101 @@ export default function Ads() {
     calls: days.map((d) => state.calls.filter((c) => ids.has(c.leadId) && dayKey(c.startedAt) === d).length),
     sales: days.map((d) => state.sales.filter((s) => ids.has(s.leadId) && dayKey(s.at) === d).length),
   }
-  const active = stats.filter((c) => !paused[c.id]).length
 
+  const last7 = (arr: number[]) => arr.slice(-7)
+  const prevLeads = sum(prev, 'leads')
+  const prevConv = prevLeads ? (sum(prev, 'sales') / prevLeads) * 100 : 0
+  const conv = leads ? (sales / leads) * 100 : 0
   return (
     <>
-      <PageHeader
-        title="Reklamalar"
-        subtitle="Manbadan kelgan leadning haqiqiy sotuvgacha bo‘lgan natijasi"
-        actions={
-          <Button variant="secondary" icon="download" onClick={() => dialogs.exportData({ dataset: 'leads' })}>
-            Eksport
-          </Button>
-        }
-      />
+      <PageHeader title="Reklamalar" subtitle="Manbadan kelgan leadning haqiqiy sotuvgacha bo‘lgan natijasi" />
       <div className="kpi-grid four">
-        <KpiCard label="Leadlar" value={fmtNum(leads)} delta={delta(leads, sum(prev, 'leads'))} />
-        <KpiCard label="Sotuvlar" value={fmtNum(sales)} delta={delta(sales, sum(prev, 'sales'))} />
-        <KpiCard label="Reklama xarajati" value={`$${spend}`} />
-        <KpiCard label="Sotuv / lead" value={fmtPct(leads ? (sales / leads) * 100 : 0)} />
+        <KpiCard label="Leadlar" value={fmtNum(leads)} delta={delta(leads, prevLeads)} spark={last7(series.leads)} />
+        <KpiCard label="Sotuvlar" value={fmtNum(sales)} delta={delta(sales, sum(prev, 'sales'))} spark={last7(series.sales)} />
+        <KpiCard label="Reklama xarajati" value={`$${spend}`} note={`${stats.length} ta faol kampaniya`} spark={last7(series.leads)} />
+        <KpiCard label="Sotuv / lead" value={fmtPct(conv)} delta={conv - prevConv} spark={last7(series.sales)} />
       </div>
-      <div className="dash-row-3 mb">
-        <Card title="Reklama natijalari" subtitle="Tanlangan davr · reklama leadlari, qo‘ng‘iroqlar va sotuvlar">
-          <LineChart
-            days={days}
-            height={200}
-            series={[
-              { label: 'Leadlar', color: '#245CFF', data: series.leads },
-              { label: 'Qo‘ng‘iroqlar', color: '#885CF6', data: series.calls },
-              { label: 'Sotuvlar', color: '#13AC80', data: series.sales },
-            ]}
+      {leads === 0 ? (
+        <Card className="mb">
+          <StateBlock
+            kind="empty"
+            title="Hali ma’lumot yo‘q"
+            text={stats.length ? 'Tanlangan davrda reklamadan lead kelmagan. Davrni o‘zgartiring.' : 'Reklama kampaniyalari hali yo‘q. Meta hisobi ulangach kampaniyalar shu yerda ko‘rinadi.'}
+            action={!stats.length && <Button variant="soft" onClick={() => navigate('/admin/integrations/meta')}>Meta ulanishi</Button>}
           />
         </Card>
-        <Card title="Eng samarali reklama">
-          {best && (
-            <div className="stack">
-              <div style={{ fontSize: 20, fontWeight: 700 }}>{best.name}</div>
-              <div className="text-green strong" style={{ fontSize: 26 }}>{fmtPct(best.conversion)} <span className="muted small">konversiya</span></div>
-              <p className="muted">
-                {best.leads} lead → {best.sales} sotuv · {fmtMoney(best.revenue)}
-              </p>
-              <p className="small muted">Sotuv manbasi CRM natijasi bilan bog‘langan · {active} faol kampaniya (demo).</p>
-              <Button variant="soft" onClick={() => navigate(`/admin/leads?campaign=${best.id}`)}>
-                Leadlarini ko‘rish →
-              </Button>
-            </div>
-          )}
-        </Card>
-      </div>
-      <Card
-        title="Kampaniyalar"
-        pad={false}
-        action={
-          <select className="input" style={{ height: 32, width: 'auto' }} aria-label="Saralash" value={sort} onChange={(e) => setSort(e.target.value as 'leads' | 'conversion')}>
-            <option value="leads">Leadlar bo‘yicha</option>
-            <option value="conversion">Konversiya bo‘yicha</option>
-          </select>
-        }
-      >
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Kampaniya</th>
-                <th>Manba</th>
-                <th>Leadlar</th>
-                <th>Sotuvlar</th>
-                <th>Konversiya</th>
-                <th>Xarajat</th>
-                <th>Lead narxi</th>
-                <th>Holat (demo)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {stats.slice((page - 1) * PER_PAGE, page * PER_PAGE).map((c) => (
-                <tr key={c.id} className="row-link" onClick={() => navigate(`/admin/leads?campaign=${c.id}`)}>
-                  <td className="strong">{c.name}</td>
-                  <td>{c.source}</td>
-                  <td>{c.leads}</td>
-                  <td>{c.sales}</td>
-                  <td>
-                    <Badge tone={c.conversion >= 10 ? 'green' : 'red'}>{fmtPct(c.conversion)}</Badge>
-                  </td>
-                  <td>${c.spend}</td>
-                  <td>{c.leads ? `$${(c.spend / c.leads).toFixed(2)}` : '—'}</td>
-                  <td onClick={(e) => e.stopPropagation()}>
-                    <div className="row">
-                      <Toggle
-                        checked={!paused[c.id]}
-                        label={`${c.name} faolligi`}
-                        onChange={(v) => {
-                          setPaused((p) => ({ ...p, [c.id]: !v }))
-                          toast(`${c.name}: ${v ? 'faol' : 'to‘xtatildi'} (faqat demo ko‘rinish)`, 'info')
-                        }}
-                      />
-                      <span className="small muted">{paused[c.id] ? 'To‘xtatilgan' : 'Faol'}</span>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      ) : (
+        <div className="dash-row-3 mb">
+          <Card title="Reklama natijalari" subtitle="Oxirgi 7 kun · natijalar taqqoslanishi">
+            <LineChart
+              days={days.slice(-7)}
+              height={155}
+              series={[
+                { label: 'Leadlar', color: '#245CFF', data: last7(series.leads) },
+                { label: 'Qo‘ng‘iroqlar', color: '#885CF6', data: last7(series.calls) },
+                { label: 'Sotuvlar', color: '#13AC80', data: last7(series.sales) },
+              ]}
+            />
+          </Card>
+          <Card title="Eng samarali reklama" className="best-ad">
+            {best && (
+              <>
+                <button className="badge badge-purple best-ad-name" onClick={() => navigate(`/admin/leads?campaign=${best.id}`)} title="Leadlarini ko‘rish">
+                  {best.name}
+                </button>
+                <div className="best-ad-conv">{fmtPct(best.conversion)} konversiya</div>
+                <div className="best-ad-flow">
+                  {fmtNum(best.leads)} lead → {fmtNum(best.sales)} sotuv
+                </div>
+                <p className="best-ad-note">Sotuv manbasi CRM natijasi bilan bog‘langan.</p>
+              </>
+            )}
+          </Card>
         </div>
-        <Pagination page={page} total={stats.length} perPage={PER_PAGE} onChange={setPage} label={`${stats.length} ta kampaniya · lokal demo`} />
-      </Card>
+      )}
+      {stats.length > 0 && (
+        <Card
+          title="Kampaniyalar"
+          pad={false}
+          className="table-card"
+          action={
+            stats.length > 4 && (
+              <button className="card-link" onClick={() => setAll((x) => !x)}>
+                {all ? 'Kamroq ko‘rsatish ↑' : 'Barchasini ko‘rish →'}
+              </button>
+            )
+          }
+        >
+          <div className="table-wrap">
+            <table className="table table-md">
+              <thead>
+                <tr>
+                  <th style={{ width: '26%' }}>Kampaniya</th>
+                  <th style={{ width: '16%' }}>Manba</th>
+                  <th style={{ width: '11%' }}>Leadlar</th>
+                  <th style={{ width: '11%' }}>Sotuvlar</th>
+                  <th style={{ width: '17%' }}>Konversiya</th>
+                  <th>Xarajat</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(all ? stats : stats.slice(0, 4)).map((c) => (
+                  <tr key={c.id} className="row-link" onClick={() => navigate(`/admin/leads?campaign=${c.id}`)}>
+                    <td className="cell-strong">{c.name}</td>
+                    <td>{c.source}</td>
+                    <td>{fmtNum(c.leads)}</td>
+                    <td>{fmtNum(c.sales)}</td>
+                    <td>
+                      <Badge tone={c.conversion >= 10 ? 'green' : 'red'}>{fmtPct(c.conversion)}</Badge>
+                    </td>
+                    <td>${c.spend}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
     </>
   )
 }

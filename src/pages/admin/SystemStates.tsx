@@ -15,19 +15,19 @@ export default function SystemStates() {
 
   return (
     <>
-      <PageHeader title="Tizim holatlari" subtitle="Bo‘sh · yuklanish · xato · AI navbati · muvaffaqiyat · ruxsat yo‘q — ilovada ishlatiladigan holatlar" />
+      <PageHeader title="Tizim holatlari" subtitle="Bo‘sh · yuklanish · xato · AI navbati · muvaffaqiyat · ruxsat yo‘q" />
       <div className="states-grid">
         <Card>
-          <StateBlock kind="empty" title="Hali lead yo‘q" text="Birinchi leadni qo‘shing yoki Meta hisobini ulang." action={<Button icon="plus" onClick={() => dialogs.addLead((id) => navigate(`/admin/leads/${id}`))}>Lead qo‘shish</Button>} />
+          <StateBlock kind="empty" title="Hali lead yo‘q" text="Birinchi leadni qo‘shing yoki Meta hisobini ulang." action={<Button variant="soft" onClick={() => dialogs.addLead((id) => navigate(`/admin/leads/${id}`))}>+ Lead qo‘shish</Button>} />
         </Card>
         <Card>
           {loading ? (
-            <StateBlock kind="loading" title="Ma’lumotlar yuklanmoqda" text="Natijalar bir necha soniyada paydo bo‘ladi." action={<span className="small muted">Yuklanmoqda...</span>} />
+            <StateBlock kind="loading" title="Ma’lumotlar yuklanmoqda" text="Natijalar bir necha soniyada paydo bo‘ladi." action={<Button variant="soft" disabled>Yuklanmoqda...</Button>} />
           ) : (
             <StateBlock
               kind="loading"
               title="Ma’lumotlar yuklanmoqda"
-              text="Yuklanish holatini ko‘rish uchun bosing."
+              text="Natijalar bir necha soniyada paydo bo‘ladi."
               action={
                 <Button
                   variant="soft"
@@ -36,7 +36,7 @@ export default function SystemStates() {
                     setTimeout(() => setLoading(false), 1600)
                   }}
                 >
-                  Yuklanishni ko‘rsatish
+                  Yuklanmoqda...
                 </Button>
               }
             />
@@ -62,10 +62,10 @@ export default function SystemStates() {
             />
           )}
           {errorPhase === 'loading' && <StateBlock kind="loading" title="Qayta urinilmoqda" text="Lokal ma’lumot qayta o‘qilmoqda…" />}
-          {errorPhase === 'ok' && <StateBlock kind="success" title="Ulanish tiklandi" text="Ma’lumotlar muvaffaqiyatli yuklandi." action={<Button variant="secondary" onClick={() => setErrorPhase('error')}>Xatoni qayta ko‘rsatish</Button>} />}
+          {errorPhase === 'ok' && <StateBlock kind="success" title="Ulanish tiklandi" text="Ma’lumotlar muvaffaqiyatli yuklandi." action={<Button variant="soft" onClick={() => setErrorPhase('error')}>Xatoni qayta ko‘rsatish</Button>} />}
         </Card>
         <Card>
-          <StateBlock kind="queue" title="AI tahlili navbatda" text={`Audio qabul qilindi. Tahlil holati avtomatik yangilanadi. Hozir navbatda: ${queued} ta.`} action={<Button variant="soft" onClick={() => navigate('/admin/calls')}>Navbatni ko‘rish</Button>} />
+          <StateBlock kind="queue" title="AI tahlili navbatda" text="Audio qabul qilindi. Tahlil holati avtomatik yangilanadi." action={<Button variant="soft" title={`Hozir navbatda: ${queued} ta`} onClick={() => navigate('/admin/calls')}>Navbatni ko‘rish</Button>} />
         </Card>
         <Card>
           <StateBlock kind="success" title="Muvaffaqiyatli saqlandi" text="Leadga follow-up va mas’ul sotuvchi biriktirildi." action={lastLead && <Button variant="soft" onClick={() => navigate(`/admin/leads/${lastLead.id}`)}>Leadni ochish</Button>} />

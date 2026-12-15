@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Icon } from '../../components/Icon'
-import { Badge, Button, Card, DemoTag, Modal, PageHeader } from '../../components/ui'
+import { Badge, Button, Card, DemoTag, Modal, PageHeader, StateBlock } from '../../components/ui'
 import { useToast } from '../../components/toast'
 import { useDemo } from '../../store/store'
 import type { Integration } from '../../store/types'
 import { fmtAgo, fmtDateTime } from '../../lib/format'
 import { useNow } from '../../lib/useNow'
 
-const ICONS: Record<string, string> = { instagram: 'instagram', facebook: 'facebook', sip: 'phone', telegram: 'telegram', email: 'mail', webhook: 'code' }
+const ICONS: Record<string, string> = { instagram: 'megaphone', facebook: 'leads', sip: 'phone', telegram: 'message', email: 'message', webhook: 'link' }
 
 export default function Integrations() {
   const { state, actions } = useDemo()
@@ -37,43 +37,41 @@ export default function Integrations() {
 
   return (
     <>
-      <PageHeader title="Integratsiyalar" subtitle="Meta, telefoniya va xabarlar kanallarini ulang" actions={<DemoTag />} />
+      <PageHeader title="Integratsiyalar" subtitle="Meta, telefoniya va xabarlar kanallarini ulang" />
+      {state.integrations.length === 0 && (
+        <Card className="mb">
+          <StateBlock kind="empty" title="Hali integratsiya yo‘q" text="Ulanadigan kanallar ro‘yxati bo‘sh. Sozlamalarni tekshiring yoki administratorga murojaat qiling." />
+        </Card>
+      )}
       <div className="grid cols-3 mb">
         {state.integrations.map((it) => (
           <Card key={it.id} className="integration-card">
-            <div className="row-between">
-              <div className="row">
-                <span className="int-icon">
-                  <Icon name={ICONS[it.id] ?? 'link'} size={20} />
-                </span>
-                <b style={{ fontSize: 14 }}>{it.name}</b>
-              </div>
-              <Badge tone={it.connected ? 'green' : 'gray'}>{it.connected ? (it.id === 'webhook' ? 'Faol' : 'Ulangan') : 'Ulanmagan'}</Badge>
+            <div className="int-head">
+              <span className="int-icon">
+                <Icon name={ICONS[it.id] ?? 'link'} size={23} />
+              </span>
+              <b>{it.name}</b>
             </div>
-            <p className="muted">{it.description}</p>
-            <p className="small muted">{it.connected && it.lastSync ? `Oxirgi sinxronlash: ${fmtAgo(it.lastSync)}` : 'Sozlash talab qilinadi'}</p>
-            <div className="row-between">
-              <button className="link-btn" onClick={() => open(it)}>
-                {it.connected ? 'Boshqarish →' : 'Sozlash →'}
-              </button>
-              {it.connected && (
-                <Button size="sm" variant="soft" icon="refresh" disabled={syncing === it.id} onClick={() => sync(it.id)}>
-                  {syncing === it.id ? 'Sinxronlanmoqda…' : 'Sinxronlash'}
-                </Button>
-              )}
-            </div>
+            <Badge tone={it.connected ? 'green' : 'amber'} className="int-badge">
+              {it.connected ? (it.id === 'webhook' ? 'Faol' : 'Ulangan') : 'Ulanmagan'}
+            </Badge>
+            <p className="int-desc">{it.description}</p>
+            <p className="int-sync">{it.connected && it.lastSync ? `Oxirgi sinxronlash: ${fmtAgo(it.lastSync)}` : 'Sozlash talab qilinadi'}</p>
+            <button className="btn btn-soft btn-block int-btn" onClick={() => open(it)}>
+              {it.connected ? 'Boshqarish →' : 'Sozlash →'}
+            </button>
           </Card>
         ))}
       </div>
-      <Card>
+      <Card className="int-status">
         <div className="row-between wrap">
           <div>
-            <b style={{ fontSize: 15 }}>Integratsiya holati</b>
-            <p className="muted" style={{ marginTop: 4 }}>
+            <h3 className="card-title">Integratsiya holati</h3>
+            <p className="int-status-text">
               Oxirgi 24 soat: {recentLeads} ta lead qabul qilindi · {errors} ta xato · navbat: {state.calls.filter((c) => c.aiStatus === 'queued').length}
             </p>
           </div>
-          <Button variant="secondary" icon="history" onClick={() => setLog(true)}>
+          <Button variant="secondary" className="btn-edit int-log-btn" onClick={() => setLog(true)}>
             Sinxronlash jurnali
           </Button>
         </div>
@@ -90,6 +88,11 @@ export default function Integrations() {
               <Button variant="secondary" onClick={() => setManage(null)}>
                 Yopish
               </Button>
+              {current.connected && (
+                <Button variant="soft" disabled={syncing === current.id} onClick={() => sync(current.id)}>
+                  {syncing === current.id ? 'Sinxronlanmoqda…' : 'Sinxronlash'}
+                </Button>
+              )}
               {current.connected ? (
                 <Button
                   variant="danger"

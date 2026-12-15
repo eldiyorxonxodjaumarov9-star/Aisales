@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Avatar, Badge, Button, Card, KpiCard, PageHeader, Pagination, ResultBadge } from '../../components/ui'
+import { Avatar, Badge, Button, Card, KpiCard, PageHeader, Pagination, ResultBadge, StateBlock } from '../../components/ui'
 import { Donut, Funnel, LineChart } from '../../components/charts'
 import { useDemo } from '../../store/store'
 import { useDialogs } from '../../dialogs/Dialogs'
@@ -11,7 +11,7 @@ import { useNow } from '../../lib/useNow'
 const FUNNEL_STATUS = ['', 'contacted', 'interested', 'offer', 'won']
 
 export default function Dashboard() {
-  const { state, actions } = useDemo()
+  const { state } = useDemo()
   const navigate = useNavigate()
   const dialogs = useDialogs()
   const [adsPage, setAdsPage] = useState(1)
@@ -35,6 +35,7 @@ export default function Dashboard() {
   const me = state.sellers.find((s) => s.id === state.session?.userId)
   const sellerName = (id: string | null) => state.sellers.find((s) => s.id === id)?.name.split(' ')[0] ?? '—'
   const leadOf = (id: string) => state.leads.find((l) => l.id === id)
+  const noData = leadsInRange.length === 0 && k.calls === 0
 
   return (
     <>
@@ -44,16 +45,6 @@ export default function Dashboard() {
           <>
             <span className="hide-mobile">Bugun, {today.getDate()}-{MONTHS[today.getMonth()].toLowerCase()} {today.getFullYear()} · sotuv jarayonining umumiy ko‘rinishi</span>
             <span className="show-mobile">Mobil nazorat · bugungi natijalar</span>
-          </>
-        }
-        actions={
-          <>
-            <Button variant="secondary" icon="download" onClick={() => dialogs.exportData({ dataset: 'sellers' })}>
-              Eksport
-            </Button>
-            <Button icon="plus" onClick={() => dialogs.addLead((id) => navigate(`/admin/leads/${id}`))}>
-              Lead qo‘shish
-            </Button>
           </>
         }
       />
@@ -69,6 +60,21 @@ export default function Dashboard() {
         </div>
       </div>
 
+      {noData ? (
+        <Card className="mb">
+          <StateBlock
+            kind="empty"
+            title="Hali ma’lumot yo‘q"
+            text={state.leads.length ? 'Tanlangan davrda lead va qo‘ng‘iroq yo‘q. Davrni o‘zgartiring yoki yangi lead qo‘shing.' : 'Birinchi leadni qo‘shing — voronka, dinamika va reyting shu yerda paydo bo‘ladi.'}
+            action={
+              <Button icon="plus" onClick={() => dialogs.addLead((id) => navigate(`/admin/leads/${id}`))}>
+                Lead qo‘shish
+              </Button>
+            }
+          />
+        </Card>
+      ) : (
+      <>
       <div className="dash-row-1">
         <Card title="Sotuv voronkasi" subtitle="Bosqichlar va jami leadga nisbatan konversiya" className="dash-funnel">
           <Funnel steps={steps} onSelect={(i) => navigate(FUNNEL_STATUS[i] ? `/admin/leads?status=${FUNNEL_STATUS[i]}` : '/admin/leads')} />
@@ -76,7 +82,7 @@ export default function Dashboard() {
         <Card title="Sotuvlar dinamikasi" subtitle="Tanlangan davr · natijalar taqqoslanishi" className="dash-chart">
           <LineChart
             days={series.days}
-            height={200}
+            height={155}
             series={[
               { label: 'Leadlar', color: '#245CFF', data: series.leads },
               { label: 'Qo‘ng‘iroqlar', color: '#885CF6', data: series.calls },
@@ -93,26 +99,26 @@ export default function Dashboard() {
               </li>
             ))}
           </ul>
-          <Button variant="soft" block style={{ marginTop: 16 }} onClick={() => navigate('/admin/ai')}>
+          <Button variant="soft" size="sm" block className="dash-ai-btn" onClick={() => navigate('/admin/ai')}>
             Batafsil AI tahlil →
           </Button>
         </Card>
       </div>
 
       <div className="dash-row-2">
-        <Card title="Eng yaxshi sotuvchilar" action={<Link className="link-btn" to="/admin/sellers">Barchasi →</Link>}>
-          <ul className="list">
+        <Card title="Eng yaxshi sotuvchilar">
+          <ul className="list dash-list">
             {sellers.map(({ s, st }) => (
               <li key={s.id}>
                 <button className="list-row btn-row" onClick={() => navigate(`/admin/sellers/${s.id}`)}>
                   <Avatar name={s.name} size={32} />
                   <div className="grow">
                     <div className="strong ellipsis">{s.name}</div>
-                    <div className="small muted">
+                    <div className="dash-list-sub">
                       {st.leads} lead · {st.sales} sotuv
                     </div>
                   </div>
-                  <Badge className="rank-pill" tone={st.conversion >= 30 ? 'green' : st.conversion >= 18 ? 'green' : 'red'}>
+                  <Badge className="rank-pill" tone={st.conversion >= 30 ? 'green' : 'red'}>
                     {fmtPct(st.conversion)}
                   </Badge>
                 </button>
@@ -121,7 +127,7 @@ export default function Dashboard() {
           </ul>
         </Card>
         <Card title="Lead manbalari">
-          <Donut items={sourceBreakdown(leadsInRange)} center={fmtNum(leadsInRange.length)} sub="Leadlar" size={130} onSelect={(src) => navigate(`/admin/leads?source=${encodeURIComponent(src)}`)} />
+          <Donut items={sourceBreakdown(leadsInRange)} center={fmtNum(leadsInRange.length)} sub="Leadlar" size={130} compact onSelect={(src) => navigate(`/admin/leads?source=${encodeURIComponent(src)}`)} />
         </Card>
         <Card title="Lead statuslari">
           <Donut
@@ -129,20 +135,21 @@ export default function Dashboard() {
             center={fmtNum(leadsInRange.length)}
             sub="Leadlar"
             size={130}
+            compact
             onSelect={(label) => navigate(`/admin/leads?status=${state.statuses.find((s) => s.label === label)?.key ?? ''}`)}
           />
         </Card>
-        <Card title="So‘nggi qo‘ng‘iroqlar" action={<Link className="link-btn" to="/admin/calls">Barchasi →</Link>}>
-          <ul className="list">
+        <Card title="So‘nggi qo‘ng‘iroqlar">
+          <ul className="list dash-list calls">
             {recentCalls.map((c) => {
               const lead = leadOf(c.leadId)
               return (
                 <li key={c.id}>
                   <button className="list-row btn-row" onClick={() => navigate(c.aiStatus === 'ready' ? `/admin/calls/${c.id}` : `/admin/leads/${c.leadId}`)}>
-                    <Avatar name={lead?.name ?? '?'} size={32} />
+                    <Avatar name={lead?.name ?? '?'} size={30} />
                     <div className="grow">
                       <div className="strong ellipsis">{lead?.name.split(' ')[0]}</div>
-                      <div className="small muted">{sellerName(c.sellerId)}</div>
+                      <div className="dash-list-sub">{sellerName(c.sellerId)}</div>
                     </div>
                     <ResultBadge result={c.result} />
                   </button>
@@ -152,8 +159,10 @@ export default function Dashboard() {
           </ul>
         </Card>
       </div>
+      </>
+      )}
 
-      <div className="dash-row-3">
+      <div className="dash-row-3 dash-bottom">
         <Card title="Reklamalar samaradorligi" pad={false} action={<Link className="link-btn" to="/admin/ads">Barchasini ko‘rish →</Link>}>
           <div className="table-wrap">
             <table className="table">
@@ -179,37 +188,28 @@ export default function Dashboard() {
               </tbody>
             </table>
           </div>
-          <Pagination page={adsPage} total={campaigns.length} perPage={2} onChange={setAdsPage} label={`${campaigns.length} ta kampaniya · lokal demo`} />
+          <Pagination page={adsPage} total={campaigns.length} perPage={2} onChange={setAdsPage} />
         </Card>
-        <Card
-          title="Bugungi reja / follow-up"
-          action={
-            <Button size="sm" variant="soft" icon="plus" onClick={() => dialogs.followup()}>
-              Qo‘shish
-            </Button>
-          }
-        >
+        <Card title="Bugungi reja / follow-up" className="dash-plan">
           {plan.length === 0 && <p className="muted">Bugun uchun follow-up yo‘q.</p>}
-          <div className="plan-list">
-            {plan.slice(0, 5).map((f) => {
+          <ul className="plan-list">
+            {plan.slice(0, 3).map((f) => {
               const lead = leadOf(f.leadId)
-              const overdue = !f.done && new Date(f.due).getTime() < now
               return (
-                <div key={f.id} className={`plan-item ${f.done ? 'done' : ''}`}>
-                  <span className={`plan-time ${overdue ? 'overdue' : ''}`}>{fmtTime(f.due)}</span>
-                  <button className="grow ellipsis link-plain" style={{ border: 0, background: 'none', textAlign: 'left', padding: 0 }} onClick={() => navigate(`/admin/leads/${f.leadId}`)}>
-                    {lead?.name} · {f.note.toLowerCase()}
+                <li key={f.id}>
+                  <button type="button" className={`plan-item ${f.done ? 'done' : ''}`} onClick={() => navigate(`/admin/leads/${f.leadId}`)}>
+                    <span className="plan-time">{fmtTime(f.due)}</span>
+                    <span className="grow ellipsis">
+                      {lead?.name} · {f.note.toLowerCase()}
+                    </span>
                   </button>
-                  <label className="check" title="Bajarildi">
-                    <input type="checkbox" checked={f.done} onChange={() => actions.toggleFollowupDone(f.id)} aria-label={`${lead?.name} follow-up bajarildi`} />
-                  </label>
-                </div>
+                </li>
               )
             })}
-          </div>
-          {plan.length > 5 && (
-            <Link className="link-btn" to="/admin/calendar" style={{ marginTop: 8 }}>
-              Yana {plan.length - 5} ta → Kalendar
+          </ul>
+          {plan.length > 3 && (
+            <Link className="link-btn" to="/admin/calendar">
+              Yana {plan.length - 3} ta → Kalendar
             </Link>
           )}
         </Card>

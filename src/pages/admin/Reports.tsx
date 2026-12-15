@@ -1,14 +1,11 @@
-import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Icon } from '../../components/Icon'
-import { Button, Card, KpiCard, PageHeader, Pagination, Select } from '../../components/ui'
+import { Button, Card, KpiCard, PageHeader, StateBlock } from '../../components/ui'
 import { LineChart } from '../../components/charts'
 import { useDemo } from '../../store/store'
 import { useDialogs } from '../../dialogs/Dialogs'
 import { delta, inRange, previousRange, rangeDays } from '../../store/metrics'
-import { SOURCES } from '../../store/seed'
 import type { DateRange, DemoState } from '../../store/types'
-import { dayKey, fmtMoney, fmtNum, fmtPct, fmtRange } from '../../lib/format'
+import { dayKey, fmtMoney, fmtNum, fmtPct } from '../../lib/format'
 
 function compute(s: DemoState, range: DateRange, seller: string, source: string) {
   const leads = s.leads.filter((l) => inRange(l.createdAt, range) && (!seller || l.sellerId === seller) && (!source || l.source === source))
@@ -19,107 +16,100 @@ function compute(s: DemoState, range: DateRange, seller: string, source: string)
   return { leads, calls, sales, revenue: sales.reduce((a, x) => a + x.amount, 0), conversion: leads.length ? (sales.length / leads.length) * 100 : 0 }
 }
 
-type SortKey = 'sales' | 'revenue' | 'conversion' | 'leads'
-
 export default function Reports() {
   const { state } = useDemo()
   const navigate = useNavigate()
   const dialogs = useDialogs()
-  const [seller, setSeller] = useState('')
-  const [source, setSource] = useState('')
-  const [sort, setSort] = useState<SortKey>('revenue')
-  const [page, setPage] = useState(1)
   const range = state.range
-  const cur = compute(state, range, seller, source)
-  const prev = compute(state, previousRange(range), seller, source)
-  const days = rangeDays(range)
+  const cur = compute(state, range, '', '')
+  const prev = compute(state, previousRange(range), '', '')
+  const days = rangeDays(range).slice(-7)
+  const per = (fn: (d: string) => number) => days.map(fn)
+  const sLeads = per((d) => cur.leads.filter((l) => dayKey(l.createdAt) === d).length)
+  const sCalls = per((d) => cur.calls.filter((c) => dayKey(c.startedAt) === d).length)
+  const sSales = per((d) => cur.sales.filter((x) => dayKey(x.at) === d).length)
   const rows = state.sellers
-    .filter((x) => x.role === 'seller' && (!seller || x.id === seller))
+    .filter((x) => x.role === 'seller')
     .map((x) => {
-      const r = compute(state, range, x.id, source)
+      const r = compute(state, range, x.id, '')
       return { s: x, leads: r.leads.length, calls: r.calls.length, sales: r.sales.length, conversion: r.conversion, revenue: r.revenue }
     })
-    .sort((a, b) => b[sort] - a[sort])
-  const PER = 5
-  const th = (k: SortKey, label: string) => (
-    <th>
-      <button className={`th-sort ${sort === k ? 'active' : ''}`} onClick={() => setSort(k)}>
-        {label} {sort === k && <Icon name="chevronDown" size={12} />}
-      </button>
-    </th>
-  )
+    .sort((a, b) => b.revenue - a.revenue)
+  const revDelta = delta(cur.revenue, prev.revenue)
 
   return (
     <>
       <PageHeader
         title="Hisobotlar"
-        subtitle={`Davr, sotuvchi va manba bo‘yicha hisobotingiz · ${fmtRange(range.from, range.to)}`}
+        subtitle="Davr, sotuvchi va manba bo‘yicha hisobotingiz"
         actions={
-          <Button icon="download" onClick={() => dialogs.exportData({ dataset: 'sellers', sellerId: seller || undefined })}>
+          <Button className="btn-wide" onClick={() => dialogs.exportData({ dataset: 'sellers' })}>
             Hisobotni yuklab olish
           </Button>
         }
       />
-      <div className="toolbar">
-        <Select className="half" aria-label="Sotuvchi" value={seller} onChange={(e) => (setSeller(e.target.value), setPage(1))} options={[{ value: '', label: 'Barcha sotuvchilar' }, ...state.sellers.filter((s) => s.role === 'seller').map((s) => ({ value: s.id, label: s.name }))]} />
-        <Select className="half" aria-label="Manba" value={source} onChange={(e) => (setSource(e.target.value), setPage(1))} options={[{ value: '', label: 'Barcha manbalar' }, ...SOURCES.map((s) => ({ value: s, label: s }))]} />
-      </div>
       <div className="kpi-grid four">
-        <KpiCard label="Leadlar" value={fmtNum(cur.leads.length)} delta={delta(cur.leads.length, prev.leads.length)} onClick={() => navigate('/admin/leads')} />
-        <KpiCard label="Qo‘ng‘iroqlar" value={fmtNum(cur.calls.length)} delta={delta(cur.calls.length, prev.calls.length)} onClick={() => navigate('/admin/calls')} />
-        <KpiCard label="Sotuvlar" value={fmtNum(cur.sales.length)} delta={delta(cur.sales.length, prev.sales.length)} />
-        <KpiCard label="Konversiya" value={fmtPct(cur.conversion)} delta={cur.conversion - prev.conversion} />
+        <KpiCard label="Leadlar" value={fmtNum(cur.leads.length)} delta={delta(cur.leads.length, prev.leads.length)} spark={sLeads} onClick={() => navigate('/admin/leads')} />
+        <KpiCard label="Qo‘ng‘iroqlar" value={fmtNum(cur.calls.length)} delta={delta(cur.calls.length, prev.calls.length)} spark={sCalls} onClick={() => navigate('/admin/calls')} />
+        <KpiCard label="Sotuvlar" value={fmtNum(cur.sales.length)} delta={delta(cur.sales.length, prev.sales.length)} spark={sSales} />
+        <KpiCard label="Konversiya" value={fmtPct(cur.conversion)} delta={cur.conversion - prev.conversion} spark={sSales} />
       </div>
-      <div className="dash-row-3 mb">
-        <Card title="Sotuvlar dinamikasi" subtitle="Tanlangan davr · natijalar taqqoslanishi">
-          <LineChart
-            days={days}
-            height={200}
-            series={[
-              { label: 'Leadlar', color: '#245CFF', data: days.map((d) => cur.leads.filter((l) => dayKey(l.createdAt) === d).length) },
-              { label: 'Qo‘ng‘iroqlar', color: '#885CF6', data: days.map((d) => cur.calls.filter((c) => dayKey(c.startedAt) === d).length) },
-              { label: 'Sotuvlar', color: '#13AC80', data: days.map((d) => cur.sales.filter((x) => dayKey(x.at) === d).length) },
-            ]}
-          />
+      {cur.leads.length === 0 && cur.calls.length === 0 && cur.sales.length === 0 ? (
+        <Card>
+          <StateBlock kind="empty" title="Hali ma’lumot yo‘q" text="Tanlangan davrda lead, qo‘ng‘iroq yoki sotuv topilmadi. Davrni o‘zgartiring." />
         </Card>
-        <Card title="Daromad">
-          <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: '-0.02em' }}>{fmtNum(cur.revenue)}</div>
-          <p className="muted">so‘m · tanlangan davr</p>
-          <p className={`strong ${delta(cur.revenue, prev.revenue) >= 0 ? 'text-green' : 'text-red'}`} style={{ marginTop: 10 }}>
-            {delta(cur.revenue, prev.revenue) >= 0 ? '↑' : '↓'} {Math.abs(delta(cur.revenue, prev.revenue)).toFixed(1)}% oldingi davrga nisbatan
-          </p>
-          <p className="small muted" style={{ marginTop: 12 }}>O‘rtacha chek: {cur.sales.length ? fmtMoney(cur.revenue / cur.sales.length) : '—'}</p>
-        </Card>
-      </div>
-      <Card title="Sotuvchilar hisoboti" pad={false} action={<button className="link-btn" onClick={() => navigate('/admin/sellers')}>Barchasini ko‘rish →</button>}>
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Sotuvchi</th>
-                {th('leads', 'Leadlar')}
-                <th>Qo‘ng‘iroq</th>
-                {th('sales', 'Sotuvlar')}
-                {th('conversion', 'Konversiya')}
-                {th('revenue', 'Daromad')}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.slice((page - 1) * PER, page * PER).map((r) => (
-                <tr key={r.s.id} className="row-link" onClick={() => navigate(`/admin/sellers/${r.s.id}`)}>
-                  <td className="strong">{r.s.name}</td>
-                  <td>{r.leads}</td>
-                  <td>{r.calls}</td>
-                  <td>{r.sales}</td>
-                  <td>{fmtPct(r.conversion)}</td>
-                  <td>{fmtMoney(r.revenue)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <Pagination page={page} total={rows.length} perPage={PER} onChange={setPage} label={`${rows.length} ta sotuvchi · lokal demo`} />
-      </Card>
+      ) : (
+        <>
+          <div className="dash-row-3 mb">
+            <Card title="Sotuvlar dinamikasi" subtitle="Oxirgi 7 kun · natijalar taqqoslanishi">
+              <LineChart
+                days={days}
+                height={155}
+                series={[
+                  { label: 'Leadlar', color: '#245CFF', data: sLeads },
+                  { label: 'Qo‘ng‘iroqlar', color: '#885CF6', data: sCalls },
+                  { label: 'Sotuvlar', color: '#13AC80', data: sSales },
+                ]}
+              />
+            </Card>
+            <Card title="Daromad" className="revenue-card">
+              <div className="revenue-big">{fmtNum(cur.revenue)}</div>
+              <p className="revenue-sub">so‘m · tanlangan davr</p>
+              <span className={`badge badge-${revDelta >= 0 ? 'green' : 'red'} revenue-delta`}>
+                {revDelta >= 0 ? '↑' : '↓'} {Math.abs(revDelta).toFixed(1)}% oldingi davrga nisbatan
+              </span>
+            </Card>
+          </div>
+          <Card title="Sotuvchilar hisoboti" pad={false} className="table-card" action={<button className="card-link" onClick={() => navigate('/admin/sellers')}>Barchasini ko‘rish →</button>}>
+            <div className="table-wrap">
+              <table className="table table-55">
+                <thead>
+                  <tr>
+                    <th style={{ width: '25%' }}>Sotuvchi</th>
+                    <th style={{ width: '11%' }}>Leadlar</th>
+                    <th style={{ width: '13%' }}>Qo‘ng‘iroq</th>
+                    <th style={{ width: '12%' }}>Sotuvlar</th>
+                    <th style={{ width: '14%' }}>Konversiya</th>
+                    <th>Daromad</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.s.id} className="row-link" onClick={() => navigate(`/admin/sellers/${r.s.id}`)}>
+                      <td className="cell-strong">{r.s.name}</td>
+                      <td>{fmtNum(r.leads)}</td>
+                      <td>{fmtNum(r.calls)}</td>
+                      <td>{fmtNum(r.sales)}</td>
+                      <td>{fmtPct(r.conversion)}</td>
+                      <td>{fmtMoney(r.revenue)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </>
+      )}
     </>
   )
 }

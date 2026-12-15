@@ -1,15 +1,14 @@
 import { useState, type ReactNode } from 'react'
 import { NavLink, useNavigate, useParams } from 'react-router-dom'
 import { Icon } from '../../components/Icon'
-import { Avatar, Badge, Button, Card, DemoTag, Field, Input, Modal, PageHeader, Pagination, Progress, Select, StateBlock, Toggle } from '../../components/ui'
+import { Badge, Button, Card, Field, Input, Modal, PageHeader, Pagination, Popover, Progress, Select, StateBlock, Toggle } from '../../components/ui'
 import { useToast } from '../../components/toast'
 import { useNow } from '../../lib/useNow'
-import { ResetDemoModal } from '../../components/ResetDemo'
 import { useDemo } from '../../store/store'
 import { useDialogs } from '../../dialogs/Dialogs'
 import { STATUS_HEX } from '../../store/metrics'
 import type { LeadStatus, Settings } from '../../store/types'
-import { MONTHS, fmtAgo, fmtDate, fmtDateTime, isValidEmail, isValidPhone } from '../../lib/format'
+import { MONTHS, fmtDate, fmtDateTime, isValidEmail, isValidPhone } from '../../lib/format'
 
 const SECTIONS = [
   { key: 'company', label: 'Kompaniya' },
@@ -27,20 +26,10 @@ const SECTIONS = [
 export default function SettingsPage() {
   const { section = 'company' } = useParams()
   const navigate = useNavigate()
-  const [resetOpen, setResetOpen] = useState(false)
   const cur = SECTIONS.find((s) => s.key === section) ?? SECTIONS[0]
   return (
     <>
-      <PageHeader
-        title="Sozlamalar"
-        subtitle={cur.label}
-        actions={
-          <Button variant="secondary" icon="refresh" onClick={() => setResetOpen(true)}>
-            Demo ma’lumotlarni tiklash
-          </Button>
-        }
-      />
-      <ResetDemoModal open={resetOpen} onClose={() => setResetOpen(false)} />
+      <PageHeader title="Sozlamalar" subtitle={cur.label} />
       <div className="settings-layout">
         <Card className="settings-nav-card" pad={false}>
           <nav className="settings-nav" aria-label="Sozlamalar bo‘limlari">
@@ -51,7 +40,7 @@ export default function SettingsPage() {
             ))}
           </nav>
         </Card>
-        <div className="stack" style={{ gap: 12 }}>
+        <div className="settings-main">
           <Select className="settings-select" aria-label="Sozlamalar bo‘limi" value={cur.key} onChange={(e) => navigate(`/admin/settings/${e.target.value}`)} options={SECTIONS.map((s) => ({ value: s.key, label: s.label }))} />
           {cur.key === 'company' && <CompanySection />}
           {cur.key === 'users' && <UsersSection />}
@@ -87,7 +76,7 @@ function useDraft<K extends keyof Settings>(key: K) {
 function SaveBar({ dirty, onSave, onReset, savedAt, extra, disabled }: { dirty: boolean; onSave: () => void; onReset: () => void; savedAt: number | null; extra?: ReactNode; disabled?: boolean }) {
   return (
     <div className="form-foot">
-      <Button onClick={onSave} disabled={!dirty || disabled}>
+      <Button className="btn-save" onClick={onSave} disabled={disabled}>
         Saqlash
       </Button>
       {dirty && (
@@ -97,20 +86,6 @@ function SaveBar({ dirty, onSave, onReset, savedAt, extra, disabled }: { dirty: 
       )}
       {extra}
       {dirty ? <span className="dirty-hint">Saqlanmagan o‘zgarishlar bor</span> : savedAt ? <span className="saved-hint"><Icon name="check" size={14} /> Saqlandi</span> : null}
-    </div>
-  )
-}
-
-function SettingRow({ title, desc, children, inline }: { title: string; desc?: string; children: ReactNode; inline?: boolean }) {
-  return (
-    <div className={`setting-row ${inline ? 'inline' : ''}`}>
-      <div className="grow">
-        <b>{title}</b>
-        {desc && <span>{desc}</span>}
-      </div>
-      <div className="setting-control" style={inline ? { flex: 'none' } : undefined}>
-        {children}
-      </div>
     </div>
   )
 }
@@ -133,8 +108,8 @@ function CompanySection() {
     if (!Object.keys(e).length) save()
   }
   return (
-    <Card title="Kompaniya">
-      <div className="grid cols-2" style={{ alignItems: 'start' }}>
+    <Card title="Kompaniya" className="settings-card">
+      <div className="settings-cols">
         <div className="form-stack">
           <Field label="Kompaniya nomi" error={errors.name}>
             <Input value={draft.name} onChange={(e) => set('name', e.target.value)} />
@@ -153,11 +128,11 @@ function CompanySection() {
           </Field>
         </div>
         <div className="form-stack">
-          <div className="soft-box">
+          <div className="brand-box">
             <b>Logotip va brend</b>
-            <div style={{ fontSize: 26, fontWeight: 700, color: 'var(--blue)', margin: '10px 0' }}>{draft.name || 'SalesAI'}</div>
-            <label className="btn btn-secondary btn-md" style={{ cursor: 'pointer' }}>
-              <Icon name="upload" size={16} /> Logotipni yuklash
+            <div className="brand-name">SalesAI</div>
+            <label className="btn btn-secondary btn-md brand-upload">
+              Logotipni yuklash
               <input
                 type="file"
                 accept=".svg,.png,image/svg+xml,image/png"
@@ -170,7 +145,7 @@ function CompanySection() {
                 }}
               />
             </label>
-            <p className={`small ${errors.logo ? 'text-red' : 'muted'}`} style={{ marginTop: 8 }}>
+            <p className={`brand-note ${errors.logo ? 'text-red' : ''}`}>
               {errors.logo || (draft.logoName ? `Tanlandi: ${draft.logoName} (faqat nomi lokal saqlanadi)` : 'SVG / PNG · 2 MB gacha')}
             </p>
           </div>
@@ -195,75 +170,72 @@ function UsersSection() {
   const { state, actions } = useDemo()
   const dialogs = useDialogs()
   const toast = useToast()
-  const navigate = useNavigate()
   const [page, setPage] = useState(1)
+  const [all, setAll] = useState(false)
   const users = state.sellers
-  const PER = 6
+  const PER = all ? Math.max(1, users.length) : 4
   return (
-    <Card
-      title="Foydalanuvchilar"
-      pad={false}
-      action={
-        <Button size="sm" icon="plus" onClick={() => dialogs.invite()}>
-          Foydalanuvchi qo‘shish
+    <Card className="settings-card">
+      <div className="settings-card-head">
+        <h3 className="card-title">Foydalanuvchilar</h3>
+        <Button className="users-add" onClick={() => dialogs.invite()}>
+          + Foydalanuvchi qo‘shish
         </Button>
-      }
-    >
-      <div className="table-wrap">
-        <table className="table">
-          <thead>
-            <tr>
-              <th>Foydalanuvchi</th>
-              <th>Rol</th>
-              <th>Holat</th>
-              <th>Harakat</th>
-            </tr>
-          </thead>
-          <tbody>
-            {users.slice((page - 1) * PER, page * PER).map((u) => (
-              <tr key={u.id}>
-                <td>
-                  <div className="person">
-                    <Avatar name={u.name} size={30} />
-                    <div>
-                      <div className="person-name">{u.name}</div>
-                      <div className="person-sub">{u.email}</div>
-                    </div>
-                  </div>
-                </td>
-                <td>{u.role === 'admin' ? 'Administrator' : 'Sotuvchi'}</td>
-                <td>
-                  <Badge tone={u.status === 'active' ? 'green' : u.status === 'invited' ? 'amber' : 'red'}>{u.status === 'active' ? 'Faol' : u.status === 'invited' ? 'Taklif yuborilgan' : 'Bloklangan'}</Badge>
-                </td>
-                <td>
-                  {u.status === 'invited' ? (
-                    <div className="row">
+      </div>
+      <Card
+        title="Jamoa a’zolari"
+        pad={false}
+        className="table-card inner-card"
+        action={
+          <button className="card-link" onClick={() => (setAll((x) => !x), setPage(1))}>
+            {all ? 'Kamroq ko‘rsatish ↑' : 'Barchasini ko‘rish →'}
+          </button>
+        }
+      >
+        <div className="table-wrap">
+          <table className="table table-68">
+            <thead>
+              <tr>
+                <th style={{ width: '36%' }}>Foydalanuvchi</th>
+                <th style={{ width: '20%' }}>Rol</th>
+                <th style={{ width: '23%' }}>Holat</th>
+                <th>Harakat</th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.slice((page - 1) * PER, page * PER).map((u) => (
+                <tr key={u.id}>
+                  <td className="cell-strong" title={u.email}>
+                    {u.name}
+                  </td>
+                  <td>{u.role === 'admin' ? 'Administrator' : 'Sotuvchi'}</td>
+                  <td>
+                    <Badge tone={u.status === 'active' ? 'green' : u.status === 'invited' ? 'amber' : 'red'}>{u.status === 'active' ? 'Faol' : u.status === 'invited' ? 'Taklif yuborilgan' : 'Bloklangan'}</Badge>
+                  </td>
+                  <td>
+                    {u.status === 'invited' ? (
                       <button
-                        className="link-btn"
+                        className="text-btn"
                         onClick={() => {
                           actions.resendInvite(u.id)
-                          toast(`Taklif qayta yaratildi (demo, email yuborilmadi)`)
+                          toast('Taklif qayta yaratildi (demo, email yuborilmadi)')
                         }}
                       >
                         Qayta yuborish
                       </button>
-                      <button className="link-btn" onClick={() => navigate(`/invite?email=${encodeURIComponent(u.email)}&name=${encodeURIComponent(u.name)}`)}>
-                        Havola
+                    ) : (
+                      <button className="text-btn" onClick={() => dialogs.editUser(u.id)}>
+                        Tahrirlash
                       </button>
-                      {u.invitedAt && <span className="small muted">{fmtAgo(u.invitedAt)}</span>}
-                    </div>
-                  ) : (
-                    <button className="link-btn" onClick={() => dialogs.editUser(u.id)}>
-                      Tahrirlash
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <Pagination page={page} total={users.length} perPage={PER} onChange={setPage} label={`${users.length} ta foydalanuvchi`} />
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <Pagination page={page} total={users.length} perPage={PER} onChange={setPage} />
+      </Card>
     </Card>
   )
 }
@@ -280,33 +252,59 @@ const MODULES: { key: string; label: string; options: { value: string; label: st
 
 function RolesSection() {
   const { draft, setDraft, dirty, save, reset, savedAt } = useDraft('roles')
+  const navigate = useNavigate()
+  const label = (m: (typeof MODULES)[number], v: string) => m.options.find((o) => o.value === v)?.label ?? v
   return (
-    <Card title="Rollar va huquqlar" subtitle="Ruxsatlar matritsasi · administrator huquqlari qulflangan" pad={false}>
-      <div className="table-wrap">
-        <table className="table matrix">
-          <thead>
-            <tr>
-              <th>Modul</th>
-              <th>Admin</th>
-              <th>Sotuvchi</th>
-            </tr>
-          </thead>
-          <tbody>
-            {MODULES.map((m) => (
-              <tr key={m.key}>
-                <td className="strong">{m.label}</td>
-                <td>
-                  <Select value={draft[m.key].admin} disabled options={m.options} aria-label={`${m.label} — admin`} />
-                </td>
-                <td>
-                  <Select value={draft[m.key].seller} onChange={(e) => setDraft({ ...draft, [m.key]: { ...draft[m.key], seller: e.target.value } })} options={m.options} aria-label={`${m.label} — sotuvchi`} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <Card className="settings-card">
+      <div className="settings-card-head">
+        <h3 className="card-title">Rollar va huquqlar</h3>
       </div>
-      <div style={{ padding: '0 16px 16px' }}>
+      <Card
+        title="Ruxsatlar matritsasi"
+        pad={false}
+        className="table-card inner-card"
+        action={
+          <button className="card-link" onClick={() => navigate('/admin/settings/users')}>
+            Barchasini ko‘rish →
+          </button>
+        }
+      >
+        <div className="table-wrap">
+          <table className="table table-58">
+            <thead>
+              <tr>
+                <th style={{ width: '36%' }}>Modul</th>
+                <th style={{ width: '22%' }}>Admin</th>
+                <th>Sotuvchi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {MODULES.map((m) => (
+                <tr key={m.key}>
+                  <td>{m.label}</td>
+                  <td>{label(m, draft[m.key].admin)}</td>
+                  <td>
+                    <select
+                      className="text-select"
+                      value={draft[m.key].seller}
+                      onChange={(e) => setDraft({ ...draft, [m.key]: { ...draft[m.key], seller: e.target.value } })}
+                      aria-label={`${m.label} — sotuvchi huquqi`}
+                    >
+                      {m.options.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <Pagination page={1} total={MODULES.length} perPage={MODULES.length} onChange={() => undefined} />
+      </Card>
+      <div className="settings-save">
         <SaveBar dirty={dirty} onSave={save} onReset={reset} savedAt={savedAt} />
       </div>
     </Card>
@@ -325,19 +323,23 @@ function KpiSection() {
   ]
   const invalid = rows.some((r) => !(draft[r.key] >= r.min && draft[r.key] <= r.max))
   return (
-    <Card title="KPI va maqsadlar">
-      {rows.map((r) => {
-        const bad = !(draft[r.key] >= r.min && draft[r.key] <= r.max)
-        return (
-          <SettingRow key={r.key} title={r.title} desc={bad ? `${r.min}–${r.max} oralig‘ida kiriting` : r.desc}>
-            <div className="row">
-              <Input type="number" min={r.min} max={r.max} value={Number.isNaN(draft[r.key]) ? '' : draft[r.key]} onChange={(e) => setDraft({ ...draft, [r.key]: e.target.valueAsNumber })} aria-label={r.title} style={bad ? { borderColor: 'var(--red)' } : undefined} />
-              <span className="muted nowrap">{r.unit}</span>
-            </div>
-          </SettingRow>
-        )
-      })}
-      <SaveBar dirty={dirty} disabled={invalid} onSave={save} onReset={reset} savedAt={savedAt} />
+    <Card title="KPI va maqsadlar" className="settings-card">
+      <div className="settings-form kpi-form">
+        {rows.map((r) => {
+          const bad = !(draft[r.key] >= r.min && draft[r.key] <= r.max)
+          return (
+            <Field key={r.key} label={r.title} error={bad ? `${r.min}–${r.max} oralig‘ida kiriting` : undefined}>
+              <span className="unit-input">
+                <Input type="number" min={r.min} max={r.max} value={Number.isNaN(draft[r.key]) ? '' : draft[r.key]} onChange={(e) => setDraft({ ...draft, [r.key]: e.target.valueAsNumber })} title={r.desc} />
+                {r.unit !== 'ta' && <span style={{ left: `calc(15px + ${String(Number.isNaN(draft[r.key]) ? '' : draft[r.key]).length}ch + ${r.unit === '%' ? 0 : 5}px)` }}>{r.unit}</span>}
+              </span>
+            </Field>
+          )
+        })}
+      </div>
+      <div className="settings-save">
+        <SaveBar dirty={dirty} disabled={invalid} onSave={save} onReset={reset} savedAt={savedAt} />
+      </div>
     </Card>
   )
 }
@@ -373,40 +375,53 @@ function StatusSection() {
     close()
   }
   return (
-    <Card title="Lead statuslari" subtitle="Tartib Kanban ustunlari va filtrlarda ishlatiladi">
-      {state.statuses.map((s, i) => {
-        const count = state.leads.filter((l) => l.status === s.key).length
-        return (
-          <div key={s.key} className="status-row">
-            <span className="status-swatch" style={{ background: STATUS_HEX[s.color] }} />
-            <b className="grow">{s.label}</b>
-            <span className="small muted hide-mobile">{count} ta lead</span>
-            <button className="link-btn" onClick={() => open(s)}>
-              Tahrirlash
-            </button>
-            <button className="icon-btn sm" aria-label={`${s.label}: yuqoriga`} disabled={i === 0} onClick={() => actions.moveStatus(s.key, -1)}>
-              <Icon name="chevronUp" size={14} />
-            </button>
-            <button className="icon-btn sm" aria-label={`${s.label}: pastga`} disabled={i === state.statuses.length - 1} onClick={() => actions.moveStatus(s.key, 1)}>
-              <Icon name="chevronDown" size={14} />
-            </button>
-            {!s.system && (
-              <button
-                className="icon-btn sm"
-                aria-label={`${s.label}: o‘chirish`}
-                onClick={() => {
-                  actions.removeStatus(s.key)
-                  toast(`${s.label} o‘chirildi${count ? `, ${count} ta lead “Yangi”ga o‘tdi` : ''}`, 'info')
-                }}
-              >
-                <Icon name="trash" size={14} />
+    <Card title="Lead statuslari" className="settings-card">
+      <div className="status-list">
+        {state.statuses.map((s, i) => {
+          const count = state.leads.filter((l) => l.status === s.key).length
+          return (
+            <div key={s.key} className="status-line">
+              <i style={{ background: STATUS_HEX[s.color] }} />
+              <b title={`${count} ta lead`}>{s.label}</b>
+              <button className="status-edit" onClick={() => open(s)}>
+                Tahrirlash
               </button>
-            )}
-          </div>
-        )
-      })}
-      <Button variant="soft" icon="plus" onClick={() => open(null)} style={{ marginTop: 8 }}>
-        Status qo‘shish
+              <Popover
+                trigger={(_, toggle) => (
+                  <button className="status-more" onClick={toggle} aria-label={`${s.label}: boshqa amallar`}>
+                    ⋮
+                  </button>
+                )}
+              >
+                {(close) => (
+                  <div className="menu">
+                    <button disabled={i === 0} onClick={() => (close(), actions.moveStatus(s.key, -1))}>
+                      Yuqoriga ko‘chirish
+                    </button>
+                    <button disabled={i === state.statuses.length - 1} onClick={() => (close(), actions.moveStatus(s.key, 1))}>
+                      Pastga ko‘chirish
+                    </button>
+                    {!s.system && (
+                      <button
+                        className="text-red"
+                        onClick={() => {
+                          close()
+                          actions.removeStatus(s.key)
+                          toast(`${s.label} o‘chirildi${count ? `, ${count} ta lead “Yangi”ga o‘tdi` : ''}`, 'info')
+                        }}
+                      >
+                        O‘chirish
+                      </button>
+                    )}
+                  </div>
+                )}
+              </Popover>
+            </div>
+          )
+        })}
+      </div>
+      <Button variant="soft" className="status-add" onClick={() => open(null)}>
+        + Status qo‘shish
       </Button>
       <Modal
         open={adding || !!editing}
@@ -445,31 +460,62 @@ function AiSection() {
   const { draft, setDraft, dirty, save, reset, savedAt } = useDraft('ai')
   const all = ['Ehtiyoj', 'E’tiroz', 'Closing', 'Follow-up', 'Salomlashish']
   return (
-    <Card title="AI sozlamalari" action={<DemoTag />}>
-      <SettingRow title="Transkripsiya tili" desc="Audio tili aniqlanishi">
-        <Select value={draft.language} onChange={(e) => setDraft({ ...draft, language: e.target.value })} options={['Avtomatik · O‘zbekcha / Ruscha', 'O‘zbekcha', 'Ruscha'].map((v) => ({ value: v, label: v }))} />
-      </SettingRow>
-      <SettingRow title="Baholash mezonlari" desc={draft.criteria.join(' · ') || 'Kamida bittasini tanlang'}>
-        <div className="row wrap">
-          {all.map((c) => (
-            <label key={c} className="check">
-              <input type="checkbox" checked={draft.criteria.includes(c)} onChange={() => setDraft({ ...draft, criteria: draft.criteria.includes(c) ? draft.criteria.filter((x) => x !== c) : [...draft.criteria, c] })} />
-              {c}
-            </label>
-          ))}
+    <Card title="AI sozlamalari" className="settings-card">
+      <div className="settings-form ai-form">
+        <Field label="Transkripsiya tili">
+          <Select value={draft.language} onChange={(e) => setDraft({ ...draft, language: e.target.value })} options={['Avtomatik · O‘zbekcha / Ruscha', 'O‘zbekcha', 'Ruscha'].map((v) => ({ value: v, label: v }))} />
+        </Field>
+        <div className="field">
+          <span className="field-label">Baholash mezonlari</span>
+          <Popover
+            align="left"
+            className="block-pop"
+            trigger={(_, toggle) => (
+              <button type="button" className={`input input-btn ${draft.criteria.length ? '' : 'is-invalid'}`} onClick={toggle}>
+                {draft.criteria.length ? draft.criteria.map((c, i) => (i ? c.toLowerCase() : c)).join(' · ') : 'Kamida bittasini tanlang'}
+              </button>
+            )}
+          >
+            {() => (
+              <div className="menu check-menu">
+                {all.map((c) => (
+                  <label key={c} className="check">
+                    <input type="checkbox" checked={draft.criteria.includes(c)} onChange={() => setDraft({ ...draft, criteria: draft.criteria.includes(c) ? draft.criteria.filter((x) => x !== c) : [...draft.criteria, c] })} />
+                    {c}
+                  </label>
+                ))}
+              </div>
+            )}
+          </Popover>
         </div>
-      </SettingRow>
-      <SettingRow title="AI ishga tushishi" desc={draft.autoRun ? 'Qo‘ng‘iroq tugagach avtomatik' : 'O‘chirilgan — yangi qo‘ng‘iroqlar tahlil qilinmaydi'} inline>
-        <Toggle checked={draft.autoRun} onChange={(v) => setDraft({ ...draft, autoRun: v })} label="AI avtomatik ishga tushishi" />
-      </SettingRow>
-      <SettingRow title="Minimal audio davomiyligi" desc="Bundan qisqa qo‘ng‘iroqlar tahlil qilinmaydi">
-        <Select value={String(draft.minDuration)} onChange={(e) => setDraft({ ...draft, minDuration: Number(e.target.value) })} options={[10, 30, 60, 120].map((v) => ({ value: String(v), label: `${v} soniya` }))} />
-      </SettingRow>
-      <SettingRow title="Xulosani tekshirish" desc="Admin izoh / tuzatish bera oladi" inline>
-        <Toggle checked={draft.adminReview} onChange={(v) => setDraft({ ...draft, adminReview: v })} label="Admin tekshiruvi" />
-      </SettingRow>
-      <p className="small muted" style={{ marginTop: 10 }}>AI bahosi — taxmin. Har bir xulosa transkript va vaqt belgisi bilan ko‘rsatiladi. Demo: tahlillar oldindan tayyorlangan, AI xizmatiga so‘rov yuborilmaydi.</p>
-      <SaveBar dirty={dirty} disabled={!draft.criteria.length} onSave={save} onReset={reset} savedAt={savedAt} />
+        <Field label="AI ishga tushishi">
+          <Select
+            value={draft.autoRun ? 'on' : 'off'}
+            onChange={(e) => setDraft({ ...draft, autoRun: e.target.value === 'on' })}
+            options={[
+              { value: 'on', label: 'Qo‘ng‘iroq tugagach avtomatik' },
+              { value: 'off', label: 'O‘chirilgan — tahlil qilinmaydi' },
+            ]}
+          />
+        </Field>
+        <Field label="Minimal audio davomiyligi">
+          <Select value={String(draft.minDuration)} onChange={(e) => setDraft({ ...draft, minDuration: Number(e.target.value) })} options={[10, 30, 60, 120].map((v) => ({ value: String(v), label: `${v} soniya` }))} />
+        </Field>
+        <Field label="Xulosani tekshirish">
+          <Select
+            value={draft.adminReview ? 'on' : 'off'}
+            onChange={(e) => setDraft({ ...draft, adminReview: e.target.value === 'on' })}
+            options={[
+              { value: 'on', label: 'Admin izoh / tuzatish bera oladi' },
+              { value: 'off', label: 'Tekshiruvsiz' },
+            ]}
+          />
+        </Field>
+      </div>
+      <p className="settings-note">AI bahosi — taxmin. Har bir xulosa transkript va vaqt belgisi bilan ko‘rsatiladi.</p>
+      <div className="settings-save tight">
+        <SaveBar dirty={dirty} disabled={!draft.criteria.length} onSave={save} onReset={reset} savedAt={savedAt} />
+      </div>
     </Card>
   )
 }
@@ -493,39 +539,53 @@ function TelephonySection() {
     }, 1000)
   }
   return (
-    <Card title="Telefon tizimi" action={<Badge tone={sip?.connected ? 'green' : 'gray'}>{sip?.connected ? 'Demo ulangan' : 'Ulanmagan'}</Badge>}>
-      <SettingRow title="Provayder" desc="SIP / telefoniya provayderini tanlang">
-        <Select value={draft.provider} onChange={(e) => setDraft({ ...draft, provider: e.target.value })} options={[{ value: '', label: 'Tanlanmagan' }, ...['Asterisk (SIP)', 'Zadarma', 'OnlinePBX', 'Boshqa SIP'].map((v) => ({ value: v, label: v }))]} />
-      </SettingRow>
-      <SettingRow title="Server / domen">
-        <Input value={draft.server} onChange={(e) => setDraft({ ...draft, server: e.target.value })} />
-      </SettingRow>
-      <SettingRow title="Extension">
-        <Input value={draft.extension} onChange={(e) => setDraft({ ...draft, extension: e.target.value })} />
-      </SettingRow>
-      <SettingRow title="API token" desc="Demo rejimda talab qilinmaydi va saqlanmaydi">
-        <Input type="password" value="" placeholder="••••••••••••••••" disabled aria-label="API token (demo rejimda o‘chirilgan)" />
-      </SettingRow>
-      <SettingRow title="Qo‘ng‘iroq yozuvi haqida xabar" desc="Suhbat boshida xabardor qilish" inline>
-        <Toggle checked={draft.announce} onChange={(v) => setDraft({ ...draft, announce: v })} label="Yozuv haqida xabar" />
-      </SettingRow>
-      <SettingRow title="Audio saqlash muddati">
-        <Select value={String(draft.retention)} onChange={(e) => setDraft({ ...draft, retention: Number(e.target.value) })} options={[30, 90, 180, 365].map((v) => ({ value: String(v), label: `${v} kun` }))} />
-      </SettingRow>
+    <Card title="Telefon tizimi" className="settings-card">
+      <div className="settings-form tel-form">
+        <Field label="Provayder">
+          <Select value={draft.provider} onChange={(e) => setDraft({ ...draft, provider: e.target.value })} options={[{ value: '', label: 'SIP / telefoniya provayderini tanlang' }, ...['Asterisk (SIP)', 'Zadarma', 'OnlinePBX', 'Boshqa SIP'].map((v) => ({ value: v, label: v }))]} />
+        </Field>
+        <Field label="Server / domen">
+          <Input value={draft.server} placeholder="sip.example.com" onChange={(e) => setDraft({ ...draft, server: e.target.value })} />
+        </Field>
+        <Field label="Extension">
+          <Input value={draft.extension} placeholder="101" onChange={(e) => setDraft({ ...draft, extension: e.target.value })} />
+        </Field>
+        <Field label="API token">
+          <Input type="password" value="" placeholder="••••••••••••••••" readOnly title="Demo rejimda talab qilinmaydi va saqlanmaydi" />
+        </Field>
+        <Field label="Qo‘ng‘iroq yozuvi haqida xabar">
+          <Select
+            value={draft.announce ? 'on' : 'off'}
+            onChange={(e) => setDraft({ ...draft, announce: e.target.value === 'on' })}
+            options={[
+              { value: 'on', label: 'Suhbat boshida xabardor qilish' },
+              { value: 'off', label: 'Xabar berilmaydi' },
+            ]}
+          />
+        </Field>
+        <Field label="Audio saqlash muddati">
+          <Select value={String(draft.retention)} onChange={(e) => setDraft({ ...draft, retention: Number(e.target.value) })} options={[30, 90, 180, 365].map((v) => ({ value: String(v), label: `${v} kun` }))} />
+        </Field>
+      </div>
       {test === 'loading' && <StateBlock kind="loading" title="Tekshirilmoqda" text="Demo ulanish tekshirilmoqda…" />}
-      {test === 'ok' && <div className="soft-box text-green strong" style={{ marginTop: 12 }}>Ulanish muvaffaqiyatli (simulyatsiya)</div>}
-      {test === 'error' && <StateBlock kind="error" title="Ulanish xatosi" text="Provayder, to‘g‘ri server domeni va extension kiriting." action={<Button variant="soft" onClick={run}>Qayta urinish</Button>} />}
-      <SaveBar
-        dirty={dirty}
-        onSave={save}
-        onReset={reset}
-        savedAt={savedAt}
-        extra={
-          <Button variant="secondary" onClick={run} disabled={test === 'loading'}>
+      {test === 'ok' && <p className="settings-note text-green">Ulanish muvaffaqiyatli{sip?.connected ? ' · ulangan' : ''}</p>}
+      {test === 'error' && <p className="settings-note text-red">Ulanish xatosi: provayder, to‘g‘ri server domeni va extension kiriting.</p>}
+      <div className="settings-save tel-save">
+        <div className="form-foot">
+          <Button variant="soft" className="btn-test" onClick={run} disabled={test === 'loading'}>
             Ulanishni tekshirish
           </Button>
-        }
-      />
+          <Button className="btn-save" onClick={save}>
+            Saqlash
+          </Button>
+          {dirty && (
+            <Button variant="ghost" onClick={reset}>
+              Bekor qilish
+            </Button>
+          )}
+          {dirty ? <span className="dirty-hint">Saqlanmagan o‘zgarishlar bor</span> : savedAt ? <span className="saved-hint">Saqlandi</span> : null}
+        </div>
+      </div>
     </Card>
   )
 }
@@ -548,32 +608,37 @@ function NotificationsSection() {
     { key: 'email', label: 'Email' },
   ] as const
   return (
-    <Card title="Bildirishnomalar" subtitle="Telegram va Email kanallari demo — xabar yuborilmaydi" pad={false}>
-      <div className="table-wrap">
-        <table className="table notif-matrix">
-          <thead>
-            <tr>
-              <th>Hodisa</th>
-              {ch.map((c) => (
-                <th key={c.key}>{c.label}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {EVENTS.map((e) => (
-              <tr key={e.key}>
-                <td className="strong">{e.label}</td>
-                {ch.map((c) => (
-                  <td key={c.key}>
-                    <Toggle checked={draft[e.key][c.key]} label={`${e.label} — ${c.label}`} onChange={(v) => setDraft({ ...draft, [e.key]: { ...draft[e.key], [c.key]: v } })} />
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <Card title="Bildirishnomalar" className="settings-card">
+      <div className="notif-list">
+        {EVENTS.map((e) => {
+          const on = ch.some((c) => draft[e.key][c.key])
+          return (
+            <div key={e.key} className="notif-line">
+              <div className="grow">
+                <b>{e.label}</b>
+                <span>
+                  {ch.map((c, i) => (
+                    <span key={c.key}>
+                      {i > 0 && ' · '}
+                      <button
+                        type="button"
+                        className={`chan-btn ${draft[e.key][c.key] ? '' : 'off'}`}
+                        aria-pressed={draft[e.key][c.key]}
+                        title={`${c.label}: ${draft[e.key][c.key] ? 'yoqilgan' : 'o‘chirilgan'}`}
+                        onClick={() => setDraft({ ...draft, [e.key]: { ...draft[e.key], [c.key]: !draft[e.key][c.key] } })}
+                      >
+                        {c.label}
+                      </button>
+                    </span>
+                  ))}
+                </span>
+              </div>
+              <Toggle checked={on} label={e.label} onChange={(v) => setDraft({ ...draft, [e.key]: { app: v, telegram: v, email: v } })} />
+            </div>
+          )
+        })}
       </div>
-      <div style={{ padding: '0 16px 16px' }}>
+      <div className="settings-save notif-save">
         <SaveBar dirty={dirty} onSave={save} onReset={reset} savedAt={savedAt} />
       </div>
     </Card>
@@ -609,28 +674,29 @@ function BillingSection() {
     { label: 'Audio tahlil', v: audio, max: plan.audio },
   ]
   return (
-    <Card title="To‘lov va tarif" action={<DemoTag />}>
-      <div className="soft-box row-between wrap mb">
-        <div>
-          <div style={{ fontSize: 22, fontWeight: 700 }}>{plan.name}</div>
-          <div className="muted">Amaldagi tarif · narx va limitlar tijoriy kelishuvda belgilanadi</div>
-        </div>
-        <Button onClick={() => (setChoice(state.settings.billing.plan), setPlansOpen(true))}>Tarifni boshqarish</Button>
-      </div>
-      {usage.map((u) => (
-        <div key={u.label} className="usage">
-          <div className="usage-head">
-            <span>{u.label}</span>
-            <b>
-              {u.v.toLocaleString('en-US')} / {u.max.toLocaleString('en-US')}
-            </b>
+    <Card title="To‘lov va tarif" className="settings-card">
+      <div className="billing">
+        <Badge tone="purple">{plan.name}</Badge>
+        <h4 className="billing-title">Amaldagi tarif</h4>
+        <p className="billing-sub">Narx va limitlar tijoriy kelishuvda belgilanadi</p>
+        {usage.map((u) => (
+          <div key={u.label} className="usage-line">
+            <div className="usage-line-head">
+              <span>{u.label}</span>
+              <b>
+                {u.v.toLocaleString('en-US')} / {u.max.toLocaleString('en-US')}
+              </b>
+            </div>
+            <Progress value={(u.v / u.max) * 100} tone={u.v / u.max > 0.85 ? 'red' : 'blue'} height={8} />
           </div>
-          <Progress value={(u.v / u.max) * 100} tone={u.v / u.max > 0.85 ? 'red' : 'blue'} />
-        </div>
-      ))}
-      <button className="link-btn" onClick={() => setInvOpen(true)}>
-        Hisob-fakturalar va to‘lovlar tarixi →
-      </button>
+        ))}
+        <Button className="billing-btn" onClick={() => (setChoice(state.settings.billing.plan), setPlansOpen(true))}>
+          Tarifni boshqarish
+        </Button>
+        <button className="billing-link" onClick={() => setInvOpen(true)}>
+          Hisob-fakturalar va to‘lovlar tarixi →
+        </button>
+      </div>
 
       <Modal
         open={plansOpen}
@@ -719,6 +785,7 @@ function SecuritySection() {
   const me = state.sellers.find((s) => s.id === state.session?.userId)
   const [pwOpen, setPwOpen] = useState(false)
   const [audit, setAudit] = useState(false)
+  const [sessOpen, setSessOpen] = useState(false)
   const [pw, setPw] = useState({ current: '', next: '', confirm: '' })
   const [pwErr, setPwErr] = useState<Record<string, string>>({})
   const log = state.leads
@@ -738,59 +805,88 @@ function SecuritySection() {
     setPwOpen(false)
     toast('Parol o‘zgartirildi (demo: parol saqlanmadi)')
   }
+  const cur = sec.sessions.find((x) => x.current) ?? sec.sessions[0]
   return (
-    <Card title="Xavfsizlik">
-      <SettingRow title="Email" desc={me?.email ?? 'admin@example.com'}>
-        <span />
-      </SettingRow>
-      <SettingRow title="Parol" desc={`Oxirgi o‘zgarish: ${fmtDate(sec.passwordChangedAt)}`}>
-        <Button variant="secondary" onClick={() => setPwOpen(true)}>
-          Parolni o‘zgartirish
-        </Button>
-      </SettingRow>
-      <SettingRow title="Ikki bosqichli himoya" desc={sec.twoFactor ? 'Yoqilgan' : 'O‘chirilgan'} inline>
-        <Toggle
-          checked={sec.twoFactor}
-          label="Ikki bosqichli himoya"
-          onChange={(v) => {
-            actions.updateSettings('security', { ...sec, twoFactor: v })
-            toast(v ? 'Ikki bosqichli himoya yoqildi (demo)' : 'Ikki bosqichli himoya o‘chirildi', v ? 'success' : 'info')
-          }}
-        />
-      </SettingRow>
-      <SettingRow title="Faol sessiyalar" desc={`${sec.sessions.length} ta qurilma`}>
-        <Button
-          variant="secondary"
-          disabled={sec.sessions.length <= 1}
-          onClick={() => {
-            actions.updateSettings('security', { ...sec, sessions: sec.sessions.filter((s) => s.current) })
-            toast('Boshqa sessiyalar yakunlandi')
-          }}
-        >
-          Boshqa sessiyalarni yakunlash
-        </Button>
-      </SettingRow>
-      <ul className="list" style={{ marginBottom: 6 }}>
-        {sec.sessions.map((s) => (
-          <li key={s.id} className="list-row">
-            <Icon name="globe" size={16} className="muted" />
-            <span className="grow">
-              {s.device} · {s.place} {s.current && <Badge tone="green">Joriy</Badge>}
-            </span>
-            {!s.current && (
-              <button className="link-btn" onClick={() => (actions.updateSettings('security', { ...sec, sessions: sec.sessions.filter((x) => x.id !== s.id) }), toast('Sessiya yakunlandi'))}>
-                Chiqarish
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
-      <SettingRow title="Audit jurnali" desc="Profil, status va ruxsat o‘zgarishlari">
-        <Button variant="secondary" onClick={() => setAudit(true)}>
-          Jurnalni ochish
-        </Button>
-      </SettingRow>
+    <Card title="Xavfsizlik" className="settings-card">
+      <div className="settings-form tel-form">
+        <Field label="Email">
+          <Input value={me?.email ?? 'admin@example.com'} readOnly />
+        </Field>
+        <Field label="Parol">
+          <Input value={`Oxirgi o‘zgarish: ${fmtDate(sec.passwordChangedAt)}`} readOnly />
+        </Field>
+        <Field label="Ikki bosqichli himoya">
+          <Select
+            value={sec.twoFactor ? 'on' : 'off'}
+            onChange={(e) => {
+              const v = e.target.value === 'on'
+              actions.updateSettings('security', { ...sec, twoFactor: v })
+              toast(v ? 'Ikki bosqichli himoya yoqildi (demo)' : 'Ikki bosqichli himoya o‘chirildi', v ? 'success' : 'info')
+            }}
+            options={[
+              { value: 'on', label: 'Yoqilgan' },
+              { value: 'off', label: 'O‘chirilgan' },
+            ]}
+          />
+        </Field>
+        <div className="field">
+          <span className="field-label">Faol sessiyalar</span>
+          <button type="button" className="input input-btn" onClick={() => setSessOpen(true)}>
+            {cur ? `${cur.device} · ${cur.place} · hozir` : 'Sessiya yo‘q'}
+            {sec.sessions.length > 1 ? ` (+${sec.sessions.length - 1})` : ''}
+          </button>
+        </div>
+        <div className="field">
+          <span className="field-label">Audit jurnali</span>
+          <button type="button" className="input input-btn" onClick={() => setAudit(true)}>
+            Profil, status va ruxsat o‘zgarishlari
+          </button>
+        </div>
+      </div>
+      <div className="settings-save sec-save">
+        <div className="form-foot">
+          <Button variant="soft" className="btn-sess" onClick={() => setSessOpen(true)}>
+            Sessiyalarni boshqarish
+          </Button>
+          <Button variant="secondary" className="btn-pw" onClick={() => setPwOpen(true)}>
+            Parolni o‘zgartirish
+          </Button>
+        </div>
+      </div>
 
+      <Modal
+        open={sessOpen}
+        onClose={() => setSessOpen(false)}
+        title="Faol sessiyalar"
+        footer={
+          <Button
+            variant="secondary"
+            disabled={sec.sessions.length <= 1}
+            onClick={() => {
+              actions.updateSettings('security', { ...sec, sessions: sec.sessions.filter((x) => x.current) })
+              toast('Boshqa sessiyalar yakunlandi')
+            }}
+          >
+            Boshqa sessiyalarni yakunlash
+          </Button>
+        }
+      >
+        <ul className="list">
+          {sec.sessions.map((x) => (
+            <li key={x.id} className="list-row">
+              <Icon name="globe" size={16} className="muted" />
+              <span className="grow">
+                {x.device} · {x.place} {x.current && <Badge tone="green">Joriy</Badge>}
+              </span>
+              {!x.current && (
+                <button className="link-btn" onClick={() => (actions.updateSettings('security', { ...sec, sessions: sec.sessions.filter((y) => y.id !== x.id) }), toast('Sessiya yakunlandi'))}>
+                  Chiqarish
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      </Modal>
       <Modal
         open={pwOpen}
         onClose={() => setPwOpen(false)}

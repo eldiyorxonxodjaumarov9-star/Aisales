@@ -1,11 +1,10 @@
 import { useNavigate, useParams } from 'react-router-dom'
-import { Icon } from '../../components/Icon'
-import { Avatar, Button, Card, KpiCard, PageHeader, Progress, ResultBadge, StateBlock, StatusBadge } from '../../components/ui'
+import { Button, Card, KpiCard, PageHeader, Progress, StateBlock } from '../../components/ui'
 import { LineChart } from '../../components/charts'
 import { useDemo } from '../../store/store'
 import { useDialogs } from '../../dialogs/Dialogs'
 import { dailySeries, delta, kpis, previousRange, sellerStats } from '../../store/metrics'
-import { dayKey, fmtPct, fmtRelativeDay, isSameDay } from '../../lib/format'
+import { dayKey, fmtPct, isSameDay } from '../../lib/format'
 import { useNow } from '../../lib/useNow'
 
 export default function SellerProfile() {
@@ -30,8 +29,6 @@ export default function SellerProfile() {
   const target = state.settings.kpi
   const fuToday = state.followups.filter((f) => f.sellerId === seller.id && isSameDay(f.due, new Date(now)))
   const overdue = state.followups.filter((f) => f.sellerId === seller.id && !f.done && new Date(f.due).getTime() < now)
-  const leads = state.leads.filter((l) => l.sellerId === seller.id && !['won', 'lost'].includes(l.status)).sort((a, b) => b.score - a.score)
-  const calls = state.calls.filter((c) => c.sellerId === seller.id).slice(0, 5)
   const strengths = [
     { label: 'Mahsulotni tushuntirish', v: st.quality },
     { label: 'Ehtiyojni aniqlash', v: st.needs },
@@ -42,67 +39,48 @@ export default function SellerProfile() {
   return (
     <>
       <PageHeader
-        back={
-          <button className="back-link" onClick={() => navigate('/admin/sellers')}>
-            <Icon name="chevronLeft" size={14} /> Sotuvchilar
-          </button>
-        }
-        title={
-          <span className="row">
-            <Avatar name={seller.name} size={36} />
-            {seller.name}
-          </span>
-        }
+        title={seller.name}
         subtitle={`${seller.title} · natijalar va rivojlanish tavsiyalari`}
         actions={
-          <>
-            <Button variant="secondary" icon="download" onClick={() => dialogs.exportData({ dataset: 'leads', sellerId: seller.id })}>
-              Eksport
-            </Button>
-            <Button variant="secondary" icon="edit" onClick={() => dialogs.editUser(seller.id)}>
-              Profilni tahrirlash
-            </Button>
-          </>
+          <Button variant="secondary" className="btn-edit btn-wide" onClick={() => dialogs.editUser(seller.id)}>
+            Profilni tahrirlash
+          </Button>
         }
       />
       <div className="kpi-grid four">
-        <KpiCard label="Bugungi leadlar" value={today.leads} />
-        <KpiCard label="Bugungi qo‘ng‘iroqlar" value={`${today.calls} / ${target.dailyCalls}`} />
-        <KpiCard label="Bugungi sotuvlar" value={`${today.sales} / ${target.dailySales}`} />
-        <KpiCard label="Konversiya (davr)" value={fmtPct(cur.conversion)} delta={cur.conversion - prev.conversion} />
+        <KpiCard label="Bugungi leadlar" value={today.leads} note={`Reja: ${target.dailyCalls}`} spark={series.leads.slice(-7)} />
+        <KpiCard label="Qo‘ng‘iroqlar" value={today.calls} delta={delta(cur.calls, prev.calls)} spark={series.calls.slice(-7)} />
+        <KpiCard label="Sotuvlar" value={today.sales} note={`Reja: ${target.dailySales}`} spark={series.sales.slice(-7)} />
+        <KpiCard label="Konversiya" value={fmtPct(cur.conversion)} delta={cur.conversion - prev.conversion} spark={series.sales.slice(-7)} />
       </div>
-      <div className="dash-row-3 mb">
-        <Card title="Natijalar dinamikasi" subtitle="Tanlangan davr · lead, qo‘ng‘iroq va sotuv">
+      <div className="profile-row mb">
+        <Card title="Konversiya — oxirgi 30 kun" subtitle="Oxirgi 7 kun · natijalar taqqoslanishi">
           <LineChart
-            days={series.days}
-            height={200}
+            days={series.days.slice(-7)}
+            height={187}
             series={[
-              { label: 'Leadlar', color: '#245CFF', data: series.leads },
-              { label: 'Qo‘ng‘iroqlar', color: '#885CF6', data: series.calls },
-              { label: 'Sotuvlar', color: '#13AC80', data: series.sales },
+              { label: 'Leadlar', color: '#245CFF', data: series.leads.slice(-7) },
+              { label: 'Qo‘ng‘iroqlar', color: '#885CF6', data: series.calls.slice(-7) },
+              { label: 'Sotuvlar', color: '#13AC80', data: series.sales.slice(-7) },
             ]}
           />
         </Card>
-        <Card title="Bugungi reja">
-          <div style={{ fontSize: 26, fontWeight: 700 }}>
-            {today.sales} / {target.dailySales} <span className="muted" style={{ fontSize: 14 }}>sotuv</span>
-          </div>
-          <Progress value={(today.sales / target.dailySales) * 100} height={8} />
-          <p className="muted" style={{ marginTop: 8 }}>
+        <Card title="Bugungi reja" className="plan-card">
+          <button className="plan-big" onClick={() => navigate('/admin/calendar')} title="Kalendarda ko‘rish">
+            {today.sales} / {target.dailySales} sotuv
+          </button>
+          <Progress value={(today.sales / target.dailySales) * 100} height={10} />
+          <p className="plan-text">
             {Math.round((today.sales / target.dailySales) * 100)}% bajarildi · {Math.max(0, target.dailySales - today.sales)} ta sotuv qoldi
           </p>
-          <p style={{ marginTop: 12 }}>
-            {fuToday.length} ta follow-up rejalashtirilgan. <span className={overdue.length ? 'text-red' : ''}>{overdue.length} tasi kechikkan.</span>
+          <p className="plan-text plan-text-2">
+            {fuToday.length} ta follow-up rejalashtirilgan. {overdue.length} tasi kechikkan.
           </p>
-          <Button variant="soft" size="sm" style={{ marginTop: 12 }} onClick={() => navigate('/admin/calendar')}>
-            Kalendarda ko‘rish →
-          </Button>
-          <p className="small muted" style={{ marginTop: 10 }}>Davr bo‘yicha sotuvlar: {cur.sales} ({delta(cur.sales, prev.sales) >= 0 ? '↑' : '↓'} {Math.abs(delta(cur.sales, prev.sales)).toFixed(1)}%)</p>
         </Card>
       </div>
-      <div className="grid cols-2 mb">
-        <Card title="Kuchli tomonlari" subtitle="AI bahosi · tahlil qilingan suhbatlar asosida">
-          <ul className="bullets">
+      <div className="grid cols-2">
+        <Card title="Kuchli tomonlari" subtitle="AI bahosi · oxirgi 30 ta suhbat asosida" className="trait-card">
+          <ul className="bullets traits">
             {strengths.slice(0, 2).map((s) => (
               <li key={s.label}>
                 <i className="bg-green" />
@@ -115,49 +93,18 @@ export default function SellerProfile() {
             </li>
           </ul>
         </Card>
-        <Card title="Rivojlantirish kerak" subtitle="AI bahosi · tahlil qilingan suhbatlar asosida">
-          <ul className="bullets">
+        <Card title="Rivojlantirish kerak" subtitle="AI bahosi · oxirgi 30 ta suhbat asosida" className="trait-card">
+          <ul className="bullets traits">
             {strengths.slice(2).map((s) => (
               <li key={s.label}>
-                <i className={s.v < 55 ? 'bg-red' : 'bg-amber'} />
+                <i className="bg-amber" />
                 {s.label}: {s.v}%
               </li>
             ))}
             <li>
-              <i className={overdue.length ? 'bg-red' : 'bg-green'} />
+              <i className="bg-amber" />
               Follow-up: {overdue.length} ta muddati o‘tgan
             </li>
-          </ul>
-        </Card>
-      </div>
-      <div className="grid cols-2">
-        <Card title="Faol leadlar" subtitle={`${leads.length} ta`} action={<button className="link-btn" onClick={() => navigate(`/admin/leads?seller=${seller.id}`)}>Barchasi →</button>}>
-          <ul className="list">
-            {leads.slice(0, 5).map((l) => (
-              <li key={l.id}>
-                <button className="list-row btn-row" onClick={() => navigate(`/admin/leads/${l.id}`)}>
-                  <Avatar name={l.name} size={30} />
-                  <span className="grow strong ellipsis">{l.name}</span>
-                  <StatusBadge status={l.status} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Card>
-        <Card title="So‘nggi qo‘ng‘iroqlar">
-          <ul className="list">
-            {calls.map((c) => (
-              <li key={c.id}>
-                <button className="list-row btn-row" onClick={() => navigate(c.aiStatus === 'ready' ? `/admin/calls/${c.id}` : `/admin/leads/${c.leadId}`)}>
-                  <Icon name="phone" size={16} className="muted" />
-                  <span className="grow">
-                    <span className="strong">{state.leads.find((l) => l.id === c.leadId)?.name}</span>
-                    <span className="small muted"> · {fmtRelativeDay(c.startedAt)}</span>
-                  </span>
-                  <ResultBadge result={c.result} />
-                </button>
-              </li>
-            ))}
           </ul>
         </Card>
       </div>

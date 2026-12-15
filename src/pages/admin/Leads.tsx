@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Icon } from '../../components/Icon'
-import { Avatar, Badge, Button, Card, PageHeader, Pagination, Popover, Segmented, Select, StateBlock, StatusBadge } from '../../components/ui'
+import { Badge, Button, Card, PageHeader, Pagination, Popover, Select, StateBlock, StatusBadge } from '../../components/ui'
 import { tempOf } from '../../lib/meta'
 import { useToast } from '../../components/toast'
 import { useDemo } from '../../store/store'
@@ -11,7 +11,7 @@ import { STATUS_HEX } from '../../store/metrics'
 import type { Lead } from '../../store/types'
 import { fmtNum, fmtRelativeDay, fmtTime } from '../../lib/format'
 
-const PER_PAGE = 8
+const PER_PAGE = 7
 type SortKey = 'createdAt' | 'name' | 'score'
 
 export function ScoreCell({ score }: { score: number }) {
@@ -80,7 +80,6 @@ export default function Leads() {
   const navigate = useNavigate()
   const dialogs = useDialogs()
   const [params, setParams] = useSearchParams()
-  const [selected, setSelected] = useState<string[]>([])
   const q = params.get('q') ?? ''
   const source = params.get('source') ?? ''
   const status = params.get('status') ?? ''
@@ -119,8 +118,7 @@ export default function Leads() {
     return [...list].sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name) : sort === 'score' ? a.score - b.score : a.createdAt.localeCompare(b.createdAt)) * m)
   }, [base, status, sort, dir])
 
-  const pages = Math.max(1, Math.ceil(filtered.length / PER_PAGE))
-  const cur = Math.min(page, pages)
+  const cur = Math.min(page, Math.max(1, Math.ceil(filtered.length / PER_PAGE)))
   const pageItems = filtered.slice((cur - 1) * PER_PAGE, cur * PER_PAGE)
   const sellerName = (id: string | null) => state.sellers.find((s) => s.id === id)?.name.split(' ')[0] ?? '—'
   const anyFilter = !!(q || source || status || seller || campaign)
@@ -129,73 +127,70 @@ export default function Leads() {
 
   const toggleSort = (k: SortKey) => setParam({ sort: k, dir: sort === k && dir === 'desc' ? 'asc' : 'desc' })
   const sortIcon = (k: SortKey) => (sort === k ? <Icon name={dir === 'asc' ? 'chevronUp' : 'chevronDown'} size={12} /> : null)
-  const allOnPage = pageItems.length > 0 && pageItems.every((l) => selected.includes(l.id))
 
   return (
     <>
       <PageHeader
         title={view === 'kanban' ? 'Leadlar — Kanban' : 'Leadlar'}
-        subtitle={view === 'kanban' ? 'Bosqichlar bo‘yicha kuzatish · jadval / kanban' : 'Leadlarni filtrlash, taqsimlash va sotuv bosqichlarini boshqarish'}
+        subtitle={
+          view === 'kanban' ? (
+            <>
+              Bosqichlar bo‘yicha kuzatish ·{' '}
+              <button className="inline-link" onClick={() => setParams({}, { replace: true })}>
+                jadval
+              </button>{' '}
+              / kanban
+            </>
+          ) : (
+            'Leadlarni filtrlash, taqsimlash va sotuv bosqichlarini boshqarish'
+          )
+        }
         actions={
-          <>
-            <Segmented
-              value={view}
-              onChange={(v) => setParam({ view: v === 'table' ? '' : v })}
-              options={[
-                { value: 'table', label: <span className="row" style={{ gap: 6 }}><Icon name="table" size={14} />Jadval</span> },
-                { value: 'kanban', label: <span className="row" style={{ gap: 6 }}><Icon name="kanban" size={14} />Kanban</span> },
-              ]}
-            />
-            <Button variant="secondary" icon="download" onClick={() => dialogs.exportData({ dataset: 'leads', leadIds: filtered.map((l) => l.id) })}>
-              Eksport
+          view === 'kanban' ? (
+            <Button className="btn-wide" onClick={() => dialogs.addLead()}>
+              + Lead qo‘shish
             </Button>
-            <Button icon="plus" onClick={() => dialogs.addLead()}>
-              Lead qo‘shish
-            </Button>
-          </>
+          ) : undefined
         }
       />
 
-      <div className="toolbar">
-        <label className="input-icon">
-          <Icon name="search" size={16} />
-          <input className="input" type="search" placeholder="Mijozni qidirish..." aria-label="Mijozni qidirish" value={q} onChange={(e) => setParam({ q: e.target.value })} />
-        </label>
-        <Select className="half" aria-label="Manba" value={source} onChange={(e) => setParam({ source: e.target.value })} options={[{ value: '', label: 'Barcha manbalar' }, ...SOURCES.map((s) => ({ value: s, label: s }))]} />
-        <Select className="half" aria-label="Status" value={status} onChange={(e) => setParam({ status: e.target.value })} options={[{ value: '', label: 'Barcha statuslar' }, ...state.statuses.map((s) => ({ value: s.key, label: s.label }))]} />
-        <Select
-          aria-label="Sotuvchi"
-          value={seller}
-          onChange={(e) => setParam({ seller: e.target.value })}
-          options={[{ value: '', label: 'Barcha sotuvchilar' }, { value: 'none', label: 'Biriktirilmagan' }, ...state.sellers.filter((s) => s.role === 'seller').map((s) => ({ value: s.id, label: s.name }))]}
-        />
-        {campaign && (
-          <Badge tone="purple">
-            {state.campaigns.find((c) => c.id === campaign)?.name}
-            <button className="icon-btn sm" aria-label="Kampaniya filtrini olib tashlash" onClick={() => setParam({ campaign: '' })}>
-              <Icon name="x" size={12} />
-            </button>
-          </Badge>
-        )}
-        {anyFilter && (
-          <Button variant="ghost" size="sm" onClick={() => setParams(view === 'kanban' ? { view } : {}, { replace: true })}>
-            Filtrlarni tozalash
-          </Button>
-        )}
-      </div>
-
       {view === 'kanban' ? (
-        <Kanban leads={filtered} />
+        <>
+          <Kanban leads={filtered} />
+        </>
       ) : (
         <>
-          <div className="chips mb" role="tablist" aria-label="Status bo‘yicha">
+          <div className="filters-row">
+            <label className="input-icon plain">
+              <input className="input" type="search" placeholder="Mijozni qidirish..." aria-label="Mijozni qidirish" value={q} onChange={(e) => setParam({ q: e.target.value })} />
+            </label>
+            <Select aria-label="Manba" value={source} onChange={(e) => setParam({ source: e.target.value })} options={[{ value: '', label: 'Barcha manbalar' }, ...SOURCES.map((s) => ({ value: s, label: s }))]} />
+            <Select aria-label="Status" value={status} onChange={(e) => setParam({ status: e.target.value })} options={[{ value: '', label: 'Barcha statuslar' }, ...state.statuses.map((s) => ({ value: s.key, label: s.label }))]} />
+            <Select
+              aria-label="Sotuvchi"
+              value={seller}
+              onChange={(e) => setParam({ seller: e.target.value })}
+              options={[{ value: '', label: 'Barcha sotuvchilar' }, { value: 'none', label: 'Biriktirilmagan' }, ...state.sellers.filter((s) => s.role === 'seller').map((s) => ({ value: s.id, label: s.name }))]}
+            />
+            <Button onClick={() => dialogs.addLead()}>+ Lead qo‘shish</Button>
+          </div>
+          <div className="chips lead-chips" role="tablist" aria-label="Status bo‘yicha">
             {tabs.map((t) => (
               <button key={t.key || 'all'} role="tab" aria-selected={status === t.key} className={`chip ${status === t.key ? 'active' : ''}`} onClick={() => setParam({ status: t.key })}>
-                {t.label} <b>{fmtNum(t.key ? base.filter((l) => l.status === t.key).length : base.length)}</b>
+                {t.label} {fmtNum(t.key ? base.filter((l) => l.status === t.key).length : base.length)}
               </button>
             ))}
           </div>
-          <Card title="Barcha leadlar" pad={false} subtitle={`${filtered.length} ta natija`}>
+          <Card
+            title="Barcha leadlar"
+            pad={false}
+            className="table-card"
+            action={
+              <button className="card-link" onClick={() => setParam({ view: 'kanban' })}>
+                Barchasini ko‘rish →
+              </button>
+            }
+          >
             {filtered.length === 0 ? (
               <StateBlock
                 kind="empty"
@@ -216,64 +211,36 @@ export default function Leads() {
             ) : (
               <>
                 <div className="table-wrap hide-mobile">
-                  <table className="table">
+                  <table className="table table-lg">
                     <thead>
                       <tr>
-                        <th style={{ width: 36 }}>
-                          <input
-                            type="checkbox"
-                            aria-label="Sahifadagi barcha leadlarni tanlash"
-                            checked={allOnPage}
-                            onChange={() => setSelected(allOnPage ? selected.filter((id) => !pageItems.some((l) => l.id === id)) : [...new Set([...selected, ...pageItems.map((l) => l.id)])])}
-                          />
-                        </th>
-                        <th>
+                        <th style={{ width: '22%' }}>
                           <button className={`th-sort ${sort === 'name' ? 'active' : ''}`} onClick={() => toggleSort('name')}>
                             Mijoz {sortIcon('name')}
                           </button>
                         </th>
-                        <th>Telefon</th>
-                        <th>Manba</th>
-                        <th>Sotuvchi</th>
-                        <th>Status</th>
+                        <th style={{ width: '18%' }}>Telefon</th>
+                        <th style={{ width: '14%' }}>Manba</th>
+                        <th style={{ width: '13%' }}>Sotuvchi</th>
+                        <th style={{ width: '16%' }}>Status</th>
                         <th>
                           <button className={`th-sort ${sort === 'score' ? 'active' : ''}`} onClick={() => toggleSort('score')}>
                             AI ball {sortIcon('score')}
                           </button>
                         </th>
-                        <th>
-                          <button className={`th-sort ${sort === 'createdAt' ? 'active' : ''}`} onClick={() => toggleSort('createdAt')}>
-                            Qo‘shilgan {sortIcon('createdAt')}
-                          </button>
-                        </th>
-                        <th />
                       </tr>
                     </thead>
                     <tbody>
                       {pageItems.map((l) => (
-                        <tr key={l.id} className={`row-link ${selected.includes(l.id) ? 'selected' : ''}`} onClick={() => navigate(`/admin/leads/${l.id}`)}>
-                          <td onClick={(e) => e.stopPropagation()}>
-                            <input type="checkbox" aria-label={`${l.name}ni tanlash`} checked={selected.includes(l.id)} onChange={() => setSelected((s) => (s.includes(l.id) ? s.filter((x) => x !== l.id) : [...s, l.id]))} />
-                          </td>
-                          <td>
-                            <div className="person">
-                              <Avatar name={l.name} size={30} />
-                              <span className="person-name">{l.name}</span>
-                            </div>
-                          </td>
+                        <tr key={l.id} className="row-link" onClick={() => navigate(`/admin/leads/${l.id}`)}>
+                          <td className="cell-strong">{l.name}</td>
                           <td>{l.phone}</td>
                           <td>{l.source}</td>
                           <td>{l.sellerId ? sellerName(l.sellerId) : <span className="muted">Biriktirilmagan</span>}</td>
                           <td onClick={(e) => e.stopPropagation()}>
-                            <StatusPicker lead={l} />
+                            <StatusPicker lead={l} compact />
                           </td>
-                          <td>
-                            <ScoreCell score={l.score} />
-                          </td>
-                          <td className="muted">{fmtRelativeDay(l.createdAt)}</td>
-                          <td onClick={(e) => e.stopPropagation()}>
-                            <RowMenu lead={l} />
-                          </td>
+                          <td>{l.score}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -282,7 +249,6 @@ export default function Leads() {
                 <ul className="list show-mobile" style={{ padding: '0 12px' }}>
                   {pageItems.map((l) => (
                     <li key={l.id} className="list-row" style={{ alignItems: 'flex-start' }}>
-                      <input type="checkbox" style={{ marginTop: 10 }} aria-label={`${l.name}ni tanlash`} checked={selected.includes(l.id)} onChange={() => setSelected((s) => (s.includes(l.id) ? s.filter((x) => x !== l.id) : [...s, l.id]))} />
                       <button className="grow" style={{ border: 0, background: 'none', textAlign: 'left', padding: 0 }} onClick={() => navigate(`/admin/leads/${l.id}`)}>
                         <div className="strong">{l.name}</div>
                         <div className="small muted">
@@ -294,28 +260,13 @@ export default function Leads() {
                       </button>
                       <div className="stack-sm" style={{ alignItems: 'flex-end' }}>
                         <StatusPicker lead={l} compact />
-                        <RowMenu lead={l} />
                       </div>
                     </li>
                   ))}
                 </ul>
               </>
             )}
-            {selected.length > 0 && (
-              <div className="bulk-bar">
-                <b>{selected.length} ta tanlandi</b>
-                <Button size="sm" icon="user" onClick={() => dialogs.assign(selected, () => setSelected([]))}>
-                  Sotuvchiga biriktirish
-                </Button>
-                <Button size="sm" variant="secondary" icon="download" onClick={() => dialogs.exportData({ dataset: 'leads', leadIds: selected })}>
-                  Eksport
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setSelected([])}>
-                  Bekor qilish
-                </Button>
-              </div>
-            )}
-            {filtered.length > 0 && <Pagination page={cur} total={filtered.length} perPage={PER_PAGE} onChange={(p) => setParam({ page: String(p) })} label={`${filtered.length} ta natija · ${cur}/${pages} sahifa`} />}
+            {filtered.length > 0 && <Pagination page={cur} total={filtered.length} perPage={PER_PAGE} onChange={(p) => setParam({ page: String(p) })} />}
           </Card>
         </>
       )}
@@ -323,41 +274,7 @@ export default function Leads() {
   )
 }
 
-function RowMenu({ lead }: { lead: Lead }) {
-  const navigate = useNavigate()
-  const dialogs = useDialogs()
-  return (
-    <Popover
-      trigger={(_, toggle) => (
-        <button className="icon-btn sm" aria-label={`${lead.name} amallari`} onClick={toggle}>
-          <Icon name="more" size={18} />
-        </button>
-      )}
-    >
-      {(close) => (
-        <div className="menu">
-          <button onClick={() => (close(), navigate(`/admin/leads/${lead.id}`))}>
-            <Icon name="eye" size={16} /> Ochish
-          </button>
-          <button onClick={() => (close(), dialogs.editLead(lead))}>
-            <Icon name="edit" size={16} /> Tahrirlash
-          </button>
-          <button onClick={() => (close(), dialogs.assign([lead.id]))}>
-            <Icon name="user" size={16} /> Sotuvchiga biriktirish
-          </button>
-          <button onClick={() => (close(), dialogs.followup({ leadId: lead.id }))}>
-            <Icon name="calendar" size={16} /> Follow-up qo‘yish
-          </button>
-          {lead.status !== 'won' && (
-            <button onClick={() => (close(), dialogs.sale(lead.id))}>
-              <Icon name="check" size={16} /> Sotuvni yakunlash
-            </button>
-          )}
-        </div>
-      )}
-    </Popover>
-  )
-}
+const KANBAN_COLS: Record<string, string> = { new: 'Yangi', contacted: 'Aloqada', interested: 'Qiziqmoqda', offer: 'Taklif', won: 'Sotuv' }
 
 function Kanban({ leads }: { leads: Lead[] }) {
   const { state, actions } = useDemo()
@@ -366,7 +283,6 @@ function Kanban({ leads }: { leads: Lead[] }) {
   const toast = useToast()
   const [dragId, setDragId] = useState<string | null>(null)
   const [over, setOver] = useState<string | null>(null)
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const nextFu = (leadId: string) => state.followups.filter((f) => f.leadId === leadId && !f.done).sort((a, b) => a.due.localeCompare(b.due))[0]
   const sellerName = (id: string | null) => state.sellers.find((s) => s.id === id)?.name.split(' ')[0] ?? 'Biriktirilmagan'
   const move = (lead: Lead, to: string) => {
@@ -380,9 +296,8 @@ function Kanban({ leads }: { leads: Lead[] }) {
   }
   return (
     <div className="kanban" aria-label="Kanban doskasi">
-      {state.statuses.map((st, si) => {
+      {state.statuses.filter((st) => KANBAN_COLS[st.key]).map((st) => {
         const items = leads.filter((l) => l.status === st.key)
-        const shown = expanded[st.key] ? items : items.slice(0, 6)
         return (
           <section
             key={st.key}
@@ -403,14 +318,11 @@ function Kanban({ leads }: { leads: Lead[] }) {
             aria-label={`${st.label} ustuni`}
           >
             <header className="kanban-head">
-              <span>
-                <span className="bar" style={{ background: STATUS_HEX[st.color] }} />
-                {st.label}
-              </span>
-              <span className="count">{items.length}</span>
+              <span>{KANBAN_COLS[st.key]}</span>
+              <span className="count">{fmtNum(items.length)}</span>
             </header>
             <div className="kanban-cards">
-              {shown.map((l) => {
+              {items.map((l) => {
                 const fu = nextFu(l.id)
                 return (
                   <article
@@ -427,35 +339,22 @@ function Kanban({ leads }: { leads: Lead[] }) {
                       setOver(null)
                     }}
                   >
-                    <button className="kcard-title" style={{ border: 0, background: 'none', padding: 0, textAlign: 'left' }} onClick={() => navigate(`/admin/leads/${l.id}`)}>
+                    <button className="kcard-title" onClick={() => navigate(`/admin/leads/${l.id}`)}>
                       {l.name}
                     </button>
                     <span className="kcard-meta">
                       {l.source} · {l.product.replace(' paket', '')}
                     </span>
-                    <span className="kcard-meta">AI ball: <b className={l.score >= 80 ? 'text-green' : l.score >= 60 ? 'text-amber' : 'text-red'}>{l.score}</b></span>
+                    <span className="badge badge-purple kcard-score">AI ball: {l.score}</span>
                     <div className="kcard-foot">
                       <span className="kcard-meta ellipsis">
                         {sellerName(l.sellerId)}
-                        {fu ? ` · ${fmtRelativeDay(fu.due).replace(/, .*/, '')} ${fmtTime(fu.due)}` : ''}
-                      </span>
-                      <span className="kcard-move">
-                        <button className="icon-btn sm" disabled={si === 0} aria-label={`${l.name}: oldingi bosqich`} onClick={() => move(l, state.statuses[si - 1].key)}>
-                          <Icon name="chevronLeft" size={14} />
-                        </button>
-                        <button className="icon-btn sm" disabled={si === state.statuses.length - 1} aria-label={`${l.name}: keyingi bosqich`} onClick={() => move(l, state.statuses[si + 1].key)}>
-                          <Icon name="chevronRight" size={14} />
-                        </button>
+                        {fu ? ` · ${fmtRelativeDay(fu.due).replace(/, .*/, '').toLowerCase()} ${fmtTime(fu.due)}` : ''}
                       </span>
                     </div>
                   </article>
                 )
               })}
-              {items.length > 6 && (
-                <button className="kanban-more" onClick={() => setExpanded((x) => ({ ...x, [st.key]: !x[st.key] }))}>
-                  {expanded[st.key] ? 'Kamroq ko‘rsatish' : `Yana ${items.length - 6} ta`}
-                </button>
-              )}
               {items.length === 0 && <p className="muted small" style={{ textAlign: 'center', padding: 16 }}>Bu yerga sudrab tashlang</p>}
             </div>
           </section>
