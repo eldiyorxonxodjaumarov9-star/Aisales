@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Avatar, Button, Field, Input, Select, StateBlock, Textarea } from '../../components/ui'
+import { Button, Field, Input, Select, StateBlock } from '../../components/ui'
 import { useToast } from '../../components/toast'
 import { SellerPage } from '../../layouts/SellerLayout'
 import { useDemo } from '../../store/store'
@@ -34,12 +34,12 @@ export default function FollowupForm() {
   const [date, setDate] = useState(dayKey(init))
   const [time, setTime] = useState(`${pad(init.getHours())}:${pad(init.getMinutes())}`)
   const [reminder, setReminder] = useState(String(existing?.reminder ?? state.settings.kpi.reminder))
-  const [note, setNote] = useState(existing?.note ?? (lead ? 'Narx va to‘lov variantlarini yuborish' : ''))
+  const [note, setNote] = useState(existing?.note ?? (lead ? 'Paket qiymatini tushuntirish' : ''))
   const [errors, setErrors] = useState<Record<string, string>>({})
 
   if (fid && !existing)
     return (
-      <SellerPage title="Follow-up" back="/seller/followups">
+      <SellerPage title="Follow-up qo‘yish">
         <div className="m-card">
           <StateBlock kind="error" title="Follow-up topilmadi" text="U o‘chirilgan bo‘lishi mumkin." action={<Button onClick={() => navigate('/seller/followups')}>Rejaga qaytish</Button>} />
         </div>
@@ -70,23 +70,16 @@ export default function FollowupForm() {
   const shown = state.leads.find((l) => l.id === pick)
 
   return (
-    <SellerPage title={existing ? 'Follow-upni ko‘chirish' : 'Follow-up qo‘yish'} back>
-      {shown && leadId ? (
-        <div className="row" style={{ gap: 12 }}>
-          <Avatar name={shown.name} size={44} />
-          <div>
-            <b style={{ fontSize: 16 }}>{shown.name}</b>
-            <div className="small muted">
-              {shown.product} · {shown.source}
-            </div>
-          </div>
-        </div>
-      ) : (
-        <Field label="Lead" error={errors.lead}>
-          <Select value={pick} onChange={(e) => setPick(e.target.value)} options={[{ value: '', label: 'Leadni tanlang' }, ...myLeads.map((l) => ({ value: l.id, label: l.name }))]} />
-        </Field>
-      )}
-      <div className="m-card form-stack">
+    <SellerPage title="Follow-up qo‘yish">
+      <div className="m-card fu-lead">
+        {shown && leadId ? (
+          <b>{shown.name}</b>
+        ) : (
+          <Select aria-label="Lead" value={pick} onChange={(e) => setPick(e.target.value)} options={[{ value: '', label: 'Leadni tanlang' }, ...myLeads.map((l) => ({ value: l.id, label: l.name }))]} />
+        )}
+        <span className={errors.lead ? 'text-red' : ''}>{errors.lead || 'Keyingi aloqa vaqtini belgilang'}</span>
+      </div>
+      <div className="fu-form">
         <Field label="Sana" error={errors.date}>
           <Input type="date" value={date} min={dayKey(new Date(now))} onChange={(e) => setDate(e.target.value)} />
         </Field>
@@ -106,43 +99,12 @@ export default function FollowupForm() {
           />
         </Field>
         <Field label="Izoh" error={errors.note}>
-          <Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Nima qilish kerak?" />
+          <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Nima qilish kerak?" />
         </Field>
       </div>
-      <Button block size="lg" onClick={save}>
-        {existing ? 'O‘zgarishni saqlash' : 'Follow-upni saqlash'}
+      <Button block size="lg" className="fu-save" onClick={save}>
+        Follow-upni saqlash
       </Button>
-      {existing && (
-        <div className="row" style={{ gap: 8 }}>
-          <Button
-            variant="secondary"
-            style={{ flex: 1 }}
-            onClick={() => {
-              actions.toggleFollowupDone(existing.id)
-              toast(existing.done ? 'Qayta ochildi' : 'Bajarildi deb belgilandi')
-              navigate('/seller/followups', { replace: true })
-            }}
-          >
-            {existing.done ? 'Qayta ochish' : 'Bajarildi'}
-          </Button>
-          <Button
-            variant="danger"
-            style={{ flex: 1 }}
-            onClick={() => {
-              actions.deleteFollowup(existing.id)
-              toast('Follow-up o‘chirildi')
-              navigate('/seller/followups', { replace: true })
-            }}
-          >
-            O‘chirish
-          </Button>
-        </div>
-      )}
-      {callId && !existing && (
-        <Button block variant="ghost" onClick={after}>
-          Hozircha o‘tkazib yuborish
-        </Button>
-      )}
     </SellerPage>
   )
 }

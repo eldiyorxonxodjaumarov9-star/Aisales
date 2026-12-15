@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Field, Input, Modal, Select, StateBlock, Textarea } from '../components/ui'
+import { Button, Field, Input, Modal, Select, StateBlock } from '../components/ui'
 import { useToast } from '../components/toast'
 import { useDemo } from '../store/store'
 import { PRODUCTS, SOURCES } from '../store/seed'
@@ -124,22 +124,24 @@ function LeadDialog({ lead, onClose, onSaved }: { lead?: Lead; onClose: () => vo
         }}
         noValidate
       >
-        <Field label="Ism va familiya" error={errors.name} className="span-2">
+        <Field label="Ism va familiya" error={errors.name}>
           <Input value={f.name} onChange={(e) => set('name', e.target.value)} placeholder="Ali Valiyev" autoComplete="off" />
         </Field>
         <Field label="Telefon" error={errors.phone}>
           <Input value={f.phone} onChange={(e) => set('phone', e.target.value)} placeholder="+998 90 123 45 67" inputMode="tel" />
         </Field>
-        <Field label="Email (ixtiyoriy)" error={errors.email}>
-          <Input value={f.email} onChange={(e) => set('email', e.target.value)} placeholder="mijoz@example.com" inputMode="email" />
-        </Field>
+        {lead && (
+          <Field label="Email (ixtiyoriy)" error={errors.email}>
+            <Input value={f.email} onChange={(e) => set('email', e.target.value)} placeholder="mijoz@example.com" inputMode="email" />
+          </Field>
+        )}
         <Field label="Manba">
           <Select value={f.source} onChange={(e) => set('source', e.target.value)} options={SOURCES.map((s) => ({ value: s, label: s }))} />
         </Field>
         <Field label="Mahsulot">
           <Select value={f.product} onChange={(e) => set('product', e.target.value)} options={PRODUCTS.map((p) => ({ value: p.name, label: p.name }))} />
         </Field>
-        <Field label="Sotuvchi" className={lead ? '' : 'span-2'}>
+        <Field label="Sotuvchi">
           <Select value={f.sellerId} onChange={(e) => set('sellerId', e.target.value)} options={sellerOpts} disabled={!!me} />
         </Field>
         {lead && (
@@ -190,6 +192,9 @@ function AssignDialog({ leadIds, onClose, onSaved }: { leadIds: string[]; onClos
             {leads.length === 1 ? leads[0].name : `${leads.length} ta lead`}
           </div>
         </Field>
+        <Field label="Sotuvchi" error={error}>
+          <Select value={sellerId} disabled={method === 'auto'} onChange={(e) => (setSellerId(e.target.value), setError(''))} options={opts} />
+        </Field>
         <Field label="Taqsimlash usuli">
           <Select
             value={method}
@@ -199,9 +204,6 @@ function AssignDialog({ leadIds, onClose, onSaved }: { leadIds: string[]; onClos
               { value: 'auto', label: 'Avtomatik — eng kam yuklangan sotuvchiga' },
             ]}
           />
-        </Field>
-        <Field label="Sotuvchi" error={error}>
-          <Select value={sellerId} disabled={method === 'auto'} onChange={(e) => (setSellerId(e.target.value), setError(''))} options={opts} />
         </Field>
       </div>
     </Modal>
@@ -320,39 +322,20 @@ function FollowupDialog({ leadId, followupId, date, onClose, onSaved }: { leadId
       }
     >
       <div className="form-grid">
-        <Field label="Lead" error={errors.leadId} className="span-2">
+        <Field label="Lead" error={errors.leadId}>
           <Select value={f.leadId} onChange={(e) => set('leadId', e.target.value)} options={[{ value: '', label: 'Leadni tanlang' }, ...leadOpts]} disabled={!!existing || !!leadId} />
         </Field>
-        <Field label="Sana" error={errors.date}>
-          <Input type="date" value={f.date} min={existing ? undefined : today} onChange={(e) => set('date', e.target.value)} />
-        </Field>
-        <Field label="Vaqt" error={errors.time}>
-          <Input type="time" value={f.time} step={300} onChange={(e) => set('time', e.target.value)} />
+        <Field label="Sana va vaqt" error={errors.date || errors.time}>
+          <span className="date-time">
+            <Input type="date" aria-label="Sana" value={f.date} min={existing ? undefined : today} onChange={(e) => set('date', e.target.value)} />
+            <Input type="time" aria-label="Vaqt" value={f.time} step={300} onChange={(e) => set('time', e.target.value)} />
+          </span>
         </Field>
         <Field label="Mas’ul sotuvchi">
           <Select value={f.sellerId} onChange={(e) => set('sellerId', e.target.value)} options={sellerOpts} disabled={!!me} />
         </Field>
-        <Field label="Turi">
-          <Select
-            value={f.kind}
-            onChange={(e) => set('kind', e.target.value)}
-            options={[
-              { value: 'followup', label: 'Follow-up' },
-              { value: 'call', label: 'Qo‘ng‘iroq' },
-              { value: 'offer', label: 'Taklif yuborish' },
-              { value: 'task', label: 'Boshqa vazifa' },
-            ]}
-          />
-        </Field>
-        <Field label="Eslatma" className="span-2">
-          <Select
-            value={f.reminder}
-            onChange={(e) => set('reminder', e.target.value)}
-            options={[5, 10, 15, 30, 60].map((m) => ({ value: String(m), label: `${m} daqiqa oldin` }))}
-          />
-        </Field>
-        <Field label="Izoh" error={errors.note} className="span-2">
-          <Textarea value={f.note} onChange={(e) => set('note', e.target.value)} placeholder="Paket qiymatini tushuntirish" />
+        <Field label="Izoh" error={errors.note}>
+          <Input value={f.note} onChange={(e) => set('note', e.target.value)} placeholder="Paket qiymatini tushuntirish" />
         </Field>
       </div>
     </Modal>
@@ -390,18 +373,13 @@ function SaleDialog({ leadId, onClose, onSaved }: { leadId: string; onClose: () 
           <Button variant="secondary" onClick={onClose}>
             Bekor qilish
           </Button>
-          <Button onClick={save} variant="success">
+          <Button onClick={save}>
             Sotuvni saqlash
           </Button>
         </>
       }
     >
       <div className="form-grid">
-        <Field label="Mijoz" className="span-2">
-          <div className="input" style={{ display: 'flex', alignItems: 'center' }}>
-            {lead.name} · {lead.phone}
-          </div>
-        </Field>
         <Field label="Mahsulot">
           <Select
             value={f.product}
@@ -409,10 +387,13 @@ function SaleDialog({ leadId, onClose, onSaved }: { leadId: string; onClose: () 
             options={PRODUCTS.map((p) => ({ value: p.name, label: p.name }))}
           />
         </Field>
-        <Field label="Sotuv qiymati (so‘m)" error={error}>
-          <Input inputMode="numeric" value={Number(f.amount.replace(/\D/g, '') || 0).toLocaleString('en-US')} onChange={(e) => (setF({ ...f, amount: e.target.value }), setError(''))} />
+        <Field label="Sotuv qiymati" error={error}>
+          <span className="unit-input">
+            <Input inputMode="numeric" aria-label={`Sotuv qiymati, ${lead.name}`} value={Number(f.amount.replace(/\D/g, '') || 0).toLocaleString('en-US')} onChange={(e) => (setF({ ...f, amount: e.target.value }), setError(''))} />
+            <span style={{ left: `calc(15px + ${Number(f.amount.replace(/\D/g, '') || 0).toLocaleString('en-US').length}ch + 2px)` }}>so‘m</span>
+          </span>
         </Field>
-        <Field label="To‘lov holati" className="span-2">
+        <Field label="To‘lov holati">
           <Select
             value={f.payment}
             onChange={(e) => setF({ ...f, payment: e.target.value as Sale['payment'] })}
@@ -423,8 +404,8 @@ function SaleDialog({ leadId, onClose, onSaved }: { leadId: string; onClose: () 
             ]}
           />
         </Field>
-        <Field label="Izoh" className="span-2">
-          <Textarea value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
+        <Field label="Izoh">
+          <Input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
         </Field>
       </div>
     </Modal>
@@ -488,7 +469,7 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
           <Button variant="secondary" onClick={onClose}>
             Bekor qilish
           </Button>
-          <Button onClick={save} icon="send">
+          <Button onClick={save}>
             Taklif yuborish
           </Button>
         </>
@@ -551,7 +532,7 @@ function UserDialog({ userId, onClose }: { userId: string; onClose: () => void }
       }
     >
       <div className="form-grid">
-        <Field label="Ism va familiya" error={errors.name} className="span-2">
+        <Field label="Ism va familiya" error={errors.name}>
           <Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
         </Field>
         <Field label="Email" error={errors.email}>
@@ -670,36 +651,22 @@ function ExportDialog({ dataset: ds0, leadIds, sellerId, onClose }: { dataset?: 
           <Button variant="secondary" onClick={onClose}>
             Bekor qilish
           </Button>
-          <Button icon="download" onClick={run} disabled={busy}>
+          <Button onClick={run} disabled={busy}>
             {busy ? 'Tayyorlanmoqda…' : 'Yuklab olish'}
           </Button>
         </>
       }
     >
       <div className="form-grid">
-        <Field label="Ma’lumot" className="span-2">
-          <Select
-            value={f.dataset}
-            onChange={(e) => (setF({ ...f, dataset: e.target.value as Dataset, scope: e.target.value === 'leads' && leadIds ? 'filtered' : f.scope === 'filtered' ? 'all' : f.scope }), setError(''))}
-            options={[
-              { value: 'sellers', label: 'Sotuvchilar hisoboti' },
-              { value: 'leads', label: 'Leadlar' },
-              { value: 'calls', label: 'Qo‘ng‘iroqlar' },
-              { value: 'sales', label: 'Sotuvlar' },
-            ]}
-          />
-        </Field>
         {f.scope !== 'filtered' && (
-          <>
-            <Field label="Davr boshi">
-              <Input type="date" value={f.from} onChange={(e) => (setF({ ...f, from: e.target.value }), setError(''))} />
-            </Field>
-            <Field label="Davr oxiri">
-              <Input type="date" value={f.to} onChange={(e) => (setF({ ...f, to: e.target.value }), setError(''))} />
-            </Field>
-          </>
+          <Field label="Davr">
+            <span className="date-time">
+              <Input type="date" aria-label="Davr boshi" value={f.from} onChange={(e) => (setF({ ...f, from: e.target.value }), setError(''))} />
+              <Input type="date" aria-label="Davr oxiri" value={f.to} onChange={(e) => (setF({ ...f, to: e.target.value }), setError(''))} />
+            </span>
+          </Field>
         )}
-        <Field label="Qamrov" className="span-2">
+        <Field label="Qamrov">
           <Select
             value={f.scope}
             onChange={(e) => (setF({ ...f, scope: e.target.value }), setError(''))}
@@ -710,17 +677,18 @@ function ExportDialog({ dataset: ds0, leadIds, sellerId, onClose }: { dataset?: 
             ]}
           />
         </Field>
-        <div className="field span-2">
-          <span className="field-label">Format</span>
-          <div className="segmented" style={{ alignSelf: 'flex-start' }}>
-            {(['xlsx', 'csv', 'pdf'] as ExportFormat[]).map((x) => (
-              <button key={x} type="button" className={f.format === x ? 'active' : ''} aria-pressed={f.format === x} onClick={() => setF({ ...f, format: x })}>
-                {x.toUpperCase()}
-              </button>
-            ))}
-          </div>
-        </div>
-        <p className={`span-2 small ${error ? 'text-red' : 'muted'}`}>{error || `${table.rows.length} qator tayyorlanadi · fayl brauzerda lokal yaratiladi`}</p>
+        <Field label="Format">
+          <Select
+            value={f.format}
+            onChange={(e) => setF({ ...f, format: e.target.value as ExportFormat })}
+            options={[
+              { value: 'xlsx', label: 'XLSX' },
+              { value: 'csv', label: 'CSV' },
+              { value: 'pdf', label: 'PDF' },
+            ]}
+          />
+        </Field>
+        {error && <p className="small text-red">{error}</p>}
       </div>
     </Modal>
   )

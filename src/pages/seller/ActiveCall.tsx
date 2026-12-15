@@ -54,21 +54,12 @@ export default function ActiveCall() {
 
   return (
     <main className="call-screen" aria-label="Demo qo‘ng‘iroq">
-      <div className="call-screen-top">
-        <button className="icon-btn" style={{ color: '#fff' }} aria-label="Qo‘ng‘iroqni tugatish va orqaga" onClick={hangup}>
-          <Icon name="chevronLeft" size={22} />
-        </button>
-        <h1>Qo‘ng‘iroq</h1>
-        <span className="demo-tag" style={{ marginLeft: 'auto' }}>Demo</span>
-      </div>
+      <div className="call-status">Qo‘ng‘iroq qilinmoqda...</div>
       <div className={`call-avatar ${phase === 'ringing' ? 'ringing' : ''}`}>{initials(lead.name)}</div>
-      <div style={{ fontSize: 22, fontWeight: 700 }}>{lead.name}</div>
-      <div style={{ color: '#b8c6e0', marginTop: 6 }}>{lead.phone}</div>
+      <div className="call-name">{lead.name}</div>
+      <div className="call-phone">{lead.phone}</div>
       <div className="call-timer" aria-live="polite">
         {phase === 'ringing' ? 'Ulanmoqda…' : fmtDuration(sec)}
-      </div>
-      <div className="small" style={{ color: '#8fa3c7', marginTop: 6 }}>
-        {phase === 'ringing' ? 'Simulyatsiya · haqiqiy qo‘ng‘iroq qilinmaydi' : muted ? 'Mikrofon o‘chirilgan' : 'Suhbat davom etmoqda · audio yozilmaydi'}
       </div>
 
       {keypad ? (
@@ -89,7 +80,7 @@ export default function ActiveCall() {
           <span>
             <Icon name={muted ? 'micOff' : 'mic'} size={22} />
           </span>
-          {muted ? 'Ovoz o‘chiq' : 'Mikrofon'}
+          Mikrofon
         </button>
         <button className={`call-ctrl ${keypad ? 'on' : ''}`} aria-pressed={keypad} onClick={() => setKeypad((k) => !k)}>
           <span>
@@ -104,14 +95,10 @@ export default function ActiveCall() {
           Dinamik
         </button>
       </div>
-      {phase === 'live' && (
-        <button className="link-btn" style={{ color: '#8fb0ff', marginTop: 22 }} onClick={() => setSec((s) => s + 60)}>
-          Demo: suhbatni +1 daqiqaga tezlatish
-        </button>
-      )}
       <button className="hangup" aria-label="Qo‘ng‘iroqni yakunlash" onClick={hangup}>
-        <Icon name="phoneOff" size={26} />
+        <Icon name="phoneOff" size={28} />
       </button>
+      <div className="call-rec">{muted ? 'Mikrofon o‘chirilgan' : 'Suhbat yozib olinmoqda'}</div>
     </main>
   )
 }

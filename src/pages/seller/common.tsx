@@ -10,7 +10,7 @@ export function LeadCard({ lead, mode = 'temp' }: { lead: Lead; mode?: 'temp' | 
   return (
     <div className="lead-card">
       <button className="row" style={{ flex: 1, minWidth: 0, border: 0, background: 'none', padding: 0, textAlign: 'left' }} onClick={() => navigate(`/seller/leads/${lead.id}`)}>
-        <Avatar name={lead.name} size={40} />
+        <Avatar name={lead.name} size={34} />
         <div className="grow" style={{ minWidth: 0 }}>
           <b className="ellipsis">{lead.name}</b>
           <span className="ellipsis">
@@ -20,7 +20,7 @@ export function LeadCard({ lead, mode = 'temp' }: { lead: Lead; mode?: 'temp' | 
         </div>
       </button>
       <button className="call-fab" aria-label={`${lead.name}ga qo‘ng‘iroq qilish`} onClick={() => navigate(`/seller/call/${lead.id}`)}>
-        <Icon name="phone" size={20} />
+        <Icon name="phone" size={17} />
       </button>
     </div>
   )

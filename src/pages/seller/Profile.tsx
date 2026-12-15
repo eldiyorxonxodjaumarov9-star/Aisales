@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Icon } from '../../components/Icon'
 import { Avatar, Button, Field, Input, Modal, Select, Toggle } from '../../components/ui'
 import { useToast } from '../../components/toast'
 import { ResetDemoModal } from '../../components/ResetDemo'
@@ -25,43 +24,41 @@ export default function Profile() {
   const close = () => setSheet(null)
   const lang = LANGS.find((l) => l.value === (me.lang ?? 'uz'))!
 
-  const items: { key: Exclude<Sheet, null>; icon: string; label: string; hint?: string }[] = [
-    { key: 'info', icon: 'user', label: 'Shaxsiy ma’lumotlar' },
-    { key: 'password', icon: 'lock', label: 'Parolni o‘zgartirish' },
-    { key: 'notify', icon: 'bell', label: 'Bildirishnomalar' },
-    { key: 'lang', icon: 'globe', label: 'Til', hint: lang.label },
-    { key: 'help', icon: 'help', label: 'Yordam' },
-    { key: 'reset', icon: 'refresh', label: 'Demo ma’lumotlarni tiklash' },
+  const items: { key: Exclude<Sheet, null | 'reset'>; label: string }[] = [
+    { key: 'info', label: 'Shaxsiy ma’lumotlar' },
+    { key: 'password', label: 'Parolni o‘zgartirish' },
+    { key: 'notify', label: 'Bildirishnomalar' },
+    { key: 'lang', label: `Til: ${lang.label}` },
+    { key: 'help', label: 'Yordam va qo‘llab-quvvatlash' },
   ]
-
   return (
     <SellerPage title="Profil">
-      <div className="profile-head">
-        <Avatar name={me.name} size={76} />
-        <b style={{ fontSize: 19, marginTop: 6 }}>{me.name}</b>
-        <span className="muted">{me.title || 'Sotuv menejeri'}</span>
-        <span className="small muted">{me.email}</span>
+      <div className="m-card prof-card">
+        <div className="prof-head">
+          <Avatar name={me.name} size={52} />
+          <div>
+            <b>{me.name}</b>
+            <span>{me.title || 'Sales Manager'}</span>
+          </div>
+        </div>
+        <div className="prof-email">{me.email}</div>
       </div>
-      <div className="menu-list">
+      <div className="prof-menu">
         {items.map((i) => (
           <button key={i.key} onClick={() => setSheet(i.key)}>
-            <Icon name={i.icon} size={19} />
-            <span className="grow">{i.label}</span>
-            {i.hint && <span className="small muted">{i.hint}</span>}
-            <Icon name="chevronRight" size={16} />
+            {i.label}
           </button>
         ))}
-        <button
-          className="danger"
-          onClick={() => {
-            actions.logout()
-            navigate('/login', { replace: true })
-          }}
-        >
-          <Icon name="logout" size={19} />
-          <span className="grow">Hisobdan chiqish</span>
-        </button>
       </div>
+      <button
+        className="prof-logout"
+        onClick={() => {
+          actions.logout()
+          navigate('/login', { replace: true })
+        }}
+      >
+        Hisobdan chiqish
+      </button>
       {sheet === 'info' && <InfoSheet onClose={close} />}
       {sheet === 'password' && <PasswordSheet onClose={close} />}
       {sheet === 'notify' && <NotifySheet onClose={close} />}

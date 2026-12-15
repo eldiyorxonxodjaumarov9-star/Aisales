@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import { Icon } from '../../components/Icon'
-import { Badge, Progress } from '../../components/ui'
+import { Badge, Progress, StateBlock } from '../../components/ui'
 import { SellerPage } from '../../layouts/SellerLayout'
 import { useDemo } from '../../store/store'
 import { LeadCard } from './common'
@@ -21,7 +21,7 @@ export default function SellerHome() {
   const fuToday = state.followups.filter((f) => f.sellerId === me.id && !f.done && isSameDay(f.due, today)).length
   const callsToday = state.calls.filter((c) => c.sellerId === me.id && isSameDay(c.startedAt, today)).length
   const overdue = state.followups.filter((f) => f.sellerId === me.id && !f.done && new Date(f.due) < today).length
-  const active = myLeads.filter((l) => !['won', 'lost'].includes(l.status)).sort((a, b) => b.score - a.score).slice(0, 3)
+  const active = myLeads.filter((l) => !['won', 'lost'].includes(l.status)).sort((a, b) => b.score - a.score).slice(0, 2)
 
   return (
     <SellerPage
@@ -69,11 +69,15 @@ export default function SellerHome() {
           Barchasi →
         </button>
       </div>
-      {active.length === 0 && <p className="muted">Faol lead yo‘q.</p>}
+      {active.length === 0 && (
+        <div className="m-card">
+          <StateBlock kind="empty" title={myLeads.length ? 'Faol lead yo‘q' : 'Hali lead biriktirilmagan'} text={myLeads.length ? 'Barcha leadlaringiz yakunlangan. Yangi lead biriktirilganda shu yerda ko‘rinadi.' : 'Administrator sizga lead biriktirganda u shu yerda paydo bo‘ladi.'} />
+        </div>
+      )}
       {active.map((l) => (
         <LeadCard key={l.id} lead={l} />
       ))}
-      <button className={`alert-card ${overdue ? 'warn' : ''}`} onClick={() => navigate('/seller/followups')}>
+      <button className="alert-card" onClick={() => navigate('/seller/followups')}>
         <b>{overdue ? `${overdue} ta follow-up kechikkan` : 'Kechikkan follow-up yo‘q'}</b>
         <span className="link-btn" style={{ marginTop: 8 }}>
           Rejani ko‘rish →

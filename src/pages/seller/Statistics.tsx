@@ -1,28 +1,20 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Icon } from '../../components/Icon'
-import { Badge, Button, Progress, Segmented } from '../../components/ui'
-import { LineChart, Legend } from '../../components/charts'
+import { StateBlock } from '../../components/ui'
+import { LineChart } from '../../components/charts'
 import { SellerPage } from '../../layouts/SellerLayout'
 import { useDemo } from '../../store/store'
-import { dailySeries, delta, kpis, previousRange, sellerStats } from '../../store/metrics'
+import { dailySeries, kpis, sellerStats } from '../../store/metrics'
 import { useMe } from './useMe'
 import { useNow } from '../../lib/useNow'
-import { addDays, dayKey, fmtMoney, fmtPct } from '../../lib/format'
-import { toneOf } from '../../lib/meta'
+import { addDays, dayKey, fmtPct } from '../../lib/format'
 
 type Period = '1' | '7' | '30'
 
-function Kpi({ label, value, d }: { label: string; value: string; d: number }) {
-  return (
-    <div className="m-kpi">
-      <span>{label}</span>
-      <b>{value}</b>
-      <small className={d >= 0 ? 'text-green' : 'text-red'} style={{ fontSize: 11, fontWeight: 600 }}>
-        {d >= 0 ? '▲' : '▼'} {Math.abs(Math.round(d))}%
-      </small>
-    </div>
-  )
+const TIPS: Record<string, string> = {
+  needs: 'Ehtiyojni aniqlash savollarini kuchaytiring →',
+  objection: 'E’tiroz bilan ishlashni yaxshilang →',
+  closing: 'Closing savolini yaxshilang →',
 }
 
 export default function Statistics() {
@@ -32,86 +24,78 @@ export default function Statistics() {
   const [period, setPeriod] = useState<Period>('7')
   const today = new Date(useNow())
   const range = { from: dayKey(addDays(today, -(Number(period) - 1))), to: dayKey(today) }
-  const chartRange = period === '1' ? { from: dayKey(addDays(today, -6)), to: dayKey(today) } : range
+  const chartRange = period === '30' ? range : { from: dayKey(addDays(today, -6)), to: dayKey(today) }
   const k = kpis(state, range, me.id)
-  const p = kpis(state, previousRange(range), me.id)
   const st = sellerStats(state, me.id, range)
   const series = dailySeries(state, chartRange, me.id)
-  const target = state.settings.kpi.dailySales * Number(period)
   const skills = [
-    { key: 'needs', label: 'Ehtiyojni aniqlash', v: st.needs, tip: 'Suhbat boshida 2–3 ta ochiq savol bering: maqsad, muddat, byudjet.' },
-    { key: 'objection', label: 'E’tiroz bilan ishlash', v: st.objection, tip: 'Narx e’tirozida avval qiymatni, keyin to‘lov variantlarini ayting.' },
-    { key: 'closing', label: 'Yopish', v: st.closing, tip: 'Har suhbat oxirida aniq keyingi qadam va vaqtni kelishing.' },
+    { key: 'needs', v: st.needs },
+    { key: 'objection', v: st.objection },
+    { key: 'closing', v: st.closing },
   ]
   const weakest = [...skills].sort((a, b) => a.v - b.v)[0]
   const lastAnalysed = state.calls.find((c) => c.sellerId === me.id && c.analysis)
+  const tabs: { key: Period; label: string }[] = [
+    { key: '1', label: 'Bugun' },
+    { key: '7', label: '7 kun' },
+    { key: '30', label: '30 kun' },
+  ]
+  const colors = { leads: '#245CFF', calls: '#885CF6', sales: '#13AC80' }
 
   return (
-    <SellerPage title="Statistika" sub="Shaxsiy natijalar">
-      <Segmented
-        value={period}
-        onChange={setPeriod}
-        options={[
-          { value: '1', label: 'Bugun' },
-          { value: '7', label: '7 kun' },
-          { value: '30', label: '30 kun' },
-        ]}
-      />
-      <div className="m-card">
-        <div className="row-between">
-          <span className="muted">Sotuv rejasi</span>
-          <Badge tone={k.sales >= target ? 'green' : 'blue'}>
-            {k.sales} / {target}
-          </Badge>
-        </div>
-        <div style={{ margin: '10px 0 6px' }}>
-          <Progress value={(k.sales / target) * 100} height={8} />
-        </div>
-        <span className="small muted">Tushum: {fmtMoney(k.revenue)}</span>
-      </div>
-      <div className="m-kpis" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
-        <Kpi label="Leadlar" value={String(k.leads)} d={delta(k.leads, p.leads)} />
-        <Kpi label="Qo‘ng‘iroqlar" value={String(k.calls)} d={delta(k.calls, p.calls)} />
-        <Kpi label="Sotuvlar" value={String(k.sales)} d={delta(k.sales, p.sales)} />
-        <Kpi label="Konversiya" value={fmtPct(k.conversion)} d={k.conversion - p.conversion} />
-      </div>
-      <div className="m-card">
-        <div className="row-between" style={{ marginBottom: 8 }}>
-          <b>{period === '1' ? 'Oxirgi 7 kun' : `Oxirgi ${period} kun`}</b>
-        </div>
-        <LineChart
-          days={series.days}
-          height={170}
-          series={[
-            { label: 'Qo‘ng‘iroqlar', color: '#885CF6', data: series.calls },
-            { label: 'Sotuvlar', color: '#13AC80', data: series.sales },
-          ]}
-        />
-        <Legend items={[{ label: 'Qo‘ng‘iroqlar', color: '#885CF6' }, { label: 'Sotuvlar', color: '#13AC80' }]} />
-      </div>
-      <div className="m-card stack">
-        <b>Suhbat ko‘nikmalari</b>
-        {skills.map((s) => (
-          <div key={s.key}>
-            <div className="row-between small" style={{ marginBottom: 6 }}>
-              <span>{s.label}</span>
-              <b className={`text-${toneOf(s.v)}`}>{s.v ? `${s.v}%` : '—'}</b>
-            </div>
-            <Progress value={s.v} tone={toneOf(s.v)} />
-          </div>
+    <SellerPage title="Mening natijalarim">
+      <div className="stat-tabs" role="tablist">
+        {tabs.map((t) => (
+          <button key={t.key} role="tab" aria-selected={period === t.key} className={`m-chip ${period === t.key ? 'tone-blue' : 'tone-purple'}`} onClick={() => setPeriod(t.key)}>
+            {t.label}
+          </button>
         ))}
       </div>
-      <div className="alert-card">
-        <b className="row" style={{ gap: 6 }}>
-          <Icon name="sparkle" size={16} /> AI tavsiyasi
-        </b>
-        <p className="small" style={{ margin: '6px 0 10px' }}>
-          {weakest.v ? `${weakest.label} — eng past ko‘rsatkich (${weakest.v}%). ${weakest.tip}` : 'Tavsiya uchun AI tahlil qilingan qo‘ng‘iroqlar yetarli emas.'}
-        </p>
-        {lastAnalysed && (
-          <Button size="sm" variant="soft" onClick={() => navigate(`/seller/coach/${lastAnalysed.id}`)}>
-            Oxirgi tahlilni ko‘rish
-          </Button>
+      <div className="stat-tiles">
+        <div className="stat-tile">
+          <span>Leadlar</span>
+          <b>{k.leads}</b>
+        </div>
+        <div className="stat-tile">
+          <span>Qo‘ng‘iroq</span>
+          <b>{k.calls}</b>
+        </div>
+        <div className="stat-tile">
+          <span>Sotuvlar</span>
+          <b>{k.sales}</b>
+        </div>
+        <div className="stat-tile">
+          <span>Konversiya</span>
+          <b>{fmtPct(k.conversion)}</b>
+        </div>
+      </div>
+      {k.leads === 0 && k.calls === 0 && k.sales === 0 ? (
+        <div className="m-card">
+          <StateBlock kind="empty" title="Hali ma’lumot yo‘q" text="Bu davrda lead, qo‘ng‘iroq yoki sotuv yo‘q. Boshqa davrni tanlang yoki birinchi qo‘ng‘iroqni qiling." />
+        </div>
+      ) : (
+        <div className="m-card stat-chart">
+          <b>Sotuv dinamikasi</b>
+          <span>Oxirgi {period === '30' ? 30 : 7} kun · natijalar taqqoslanishi</span>
+          <LineChart
+            days={series.days}
+            height={160}
+            series={[
+              { label: 'Leadlar', color: colors.leads, data: series.leads },
+              { label: 'Qo‘ng‘iroqlar', color: colors.calls, data: series.calls },
+              { label: 'Sotuvlar', color: colors.sales, data: series.sales },
+            ]}
+          />
+        </div>
+      )}
+      <div className="alert-card stat-ai">
+        <b>AI tavsiyasi</b>
+        {weakest.v && lastAnalysed ? (
+          <button className="link-btn" onClick={() => navigate(`/seller/coach/${lastAnalysed.id}`)}>
+            {TIPS[weakest.key]}
+          </button>
+        ) : (
+          <span className="small muted">Tavsiya uchun AI tahlil qilingan qo‘ng‘iroqlar yetarli emas.</span>
         )}
       </div>
     </SellerPage>
