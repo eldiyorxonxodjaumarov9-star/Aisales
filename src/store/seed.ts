@@ -17,7 +17,7 @@ import type {
 } from './types'
 import { addDays, dayKey, startOfDay } from '../lib/format'
 
-export const DEMO_VERSION = 5
+export const DEMO_VERSION = 6
 
 export const PRODUCTS: { name: string; price: number }[] = [
   { name: 'Professional paket', price: 1_500_000 },
@@ -166,7 +166,7 @@ export function createSeed(): DemoState {
               ? 'c4'
               : null
     const status = fixed?.status ?? pick(statusPool)
-    const dayOffset = fixed ? -(i % 3) : -Math.floor(r() * 30)
+    const dayOffset = fixed ? -(i % 3) : -14 - Math.floor(r() * 17)
     const createdAt = pastAt(dayOffset, 9 + Math.floor(r() * 8), Math.floor(r() * 60))
     const sellerId = fixed?.seller ?? (status === 'new' && r() < 0.4 ? null : pick(sellerPool))
     const name = fixed?.name ?? `${pick(FIRST)} ${pick(LAST)}`
@@ -196,7 +196,7 @@ export function createSeed(): DemoState {
     if (status !== 'new' && sellerId) {
       const created = new Date(createdAt)
       const daysSince = Math.max(0, Math.round((today.getTime() - startOfDay(created).getTime()) / 86400000))
-      const callCount = 1 + Math.floor(r() * 3)
+      const callCount = fixed ? 1 : 1 + Math.floor(r() * 3)
       const span = Math.min(daysSince, 1 + Math.floor(r() * 6))
       for (let c = 0; c < callCount; c++) {
         const isLast = c === callCount - 1
@@ -268,6 +268,8 @@ export function createSeed(): DemoState {
   }
   for (const l of leads) l.history.sort((a, b) => a.at.localeCompare(b.at))
 
+  addBulk({ r, pick, today, now, leads, calls, sales, followups })
+
   const ali = leads[0]
   ali.notes.push({ id: 'n-1', text: 'Narx bo‘yicha ikkilangan. Xizmatning oylik qiymatini va jamoaga foydasini tushuntirish kerak.', at: pastAt(0, 10, 35), author: 'Aziz Ismoilov' })
 
@@ -311,5 +313,188 @@ export function createSeed(): DemoState {
     settings: defaultSettings(),
     range: { from: dayKey(addDays(today, -6)), to: dayKey(today) },
     session: null,
+  }
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * Dense demo week. The dashboard mockup shows a sample week of 1,284 leads, 947 calls and 183
+ * sales, funnel 947 / 562 / 314 / 183, sources 52 / 28 / 12 / 8 %, and growth over the previous
+ * week of 14.2 % leads, 8.4 % calls and 12.1 % sales. The generator below fills the current
+ * 7-day range and the 7 days before it so the computed metrics land on those figures, and every
+ * number stays backed by real records (lists, filters and detail pages all agree).
+ * Demo mode only: live mode never loads this seed.
+ * ------------------------------------------------------------------------------------------- */
+
+const CUR_TARGET: Record<string, number> = { new: 337, contacted: 231, interested: 120, followup: 128, offer: 131, won: 183, lost: 154 }
+const PREV = { leads: 1124, calls: 874, sales: 163, won: 133, lost: 145 }
+const OPEN_FOLLOWUPS = 87
+const BULK_SELLERS = ['s1', 's1', 's1', 's2', 's2', 's2', 's3', 's3', 's4', 's4', 's5', 's5', 's6', 's6']
+const BULK_SOURCES: Source[] = [...Array(13).fill('Instagram'), ...Array(7).fill('Facebook'), ...Array(3).fill('Lead Ads'), 'Boshqa', 'Boshqa']
+/** Share of a week's leads per day, oldest first (gentle growth, like the mockup chart). */
+const DAY_WEIGHTS = [0.128, 0.134, 0.148, 0.139, 0.146, 0.147, 0.158]
+
+interface BulkCtx {
+  r: () => number
+  pick: <T>(arr: T[]) => T
+  today: Date
+  now: Date
+  leads: Lead[]
+  calls: Call[]
+  sales: Sale[]
+  followups: FollowUp[]
+}
+
+function addBulk({ r, pick, today, now, leads, calls, sales, followups }: BulkCtx) {
+  const day0 = today.getTime()
+  const dayOf = (iso: string) => Math.round((startOfDay(new Date(iso)).getTime() - day0) / 86400000)
+  const within = (iso: string, a: number, b: number) => {
+    const d = dayOf(iso)
+    return d >= a && d <= b
+  }
+  const CUR: [number, number] = [-6, 0]
+  const PRV: [number, number] = [-13, -7]
+  const nowMs = now.getTime()
+
+  let leadSeq = 20001
+  let callSeq = 10001
+  let fuSeq = 900
+
+  /** A time on `day` (offset from today) between 09:00 and 19:00, never later than a few minutes ago. */
+  const timeOn = (day: number) => {
+    const d = addDays(today, day)
+    d.setHours(9 + Math.floor(r() * 10), Math.floor(r() * 60), Math.floor(r() * 60), 0)
+    let t = d.getTime()
+    if (t > nowMs - 5 * 60000) t = Math.max(addDays(today, day).getTime(), nowMs - (6 + Math.floor(r() * 120)) * 60000)
+    return t
+  }
+
+  /** Spreads `n` items over the days of a week following DAY_WEIGHTS, in a shuffled order. */
+  const dayPlan = (n: number, [a]: [number, number]) => {
+    const out: number[] = []
+    let acc = 0
+    DAY_WEIGHTS.forEach((w, i) => {
+      const k = i === DAY_WEIGHTS.length - 1 ? n - out.length : Math.round(n * (acc + w)) - Math.round(n * acc)
+      acc += w
+      for (let j = 0; j < k; j++) out.push(a + i)
+    })
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = Math.floor(r() * (i + 1))
+      ;[out[i], out[j]] = [out[j], out[i]]
+    }
+    return out
+  }
+
+  const resultFor = (status: string): CallResult =>
+    status === 'won' ? 'won' : status === 'lost' ? 'lost' : status === 'followup' ? 'followup' : status === 'interested' ? 'interested' : status === 'offer' ? 'thinking' : r() < 0.5 ? 'noanswer' : 'thinking'
+
+  const makeLead = (status: string, createdMs: number): Lead => {
+    const source = pick(BULK_SOURCES)
+    const campaignId = source === 'Instagram' ? (r() < 0.55 ? 'c1' : 'c2') : source === 'Facebook' ? 'c3' : source === 'Lead Ads' ? 'c4' : null
+    const id = `L-${leadSeq++}`
+    const createdAt = new Date(createdMs).toISOString()
+    const digits = String(1000000 + Math.floor(r() * 8999999))
+    return {
+      id,
+      name: `${pick(FIRST)} ${pick(LAST)}`,
+      phone: `+998 9${Math.floor(r() * 10)} ${digits.slice(0, 3)} ${digits.slice(3, 5)} ${digits.slice(5, 7)}`,
+      source,
+      campaignId,
+      product: pick(PRODUCTS).name,
+      sellerId: status === 'new' && r() < 0.4 ? null : pick(BULK_SELLERS),
+      status,
+      score: status === 'won' ? 75 + Math.floor(r() * 20) : status === 'lost' ? 15 + Math.floor(r() * 25) : 45 + Math.floor(r() * 40),
+      createdAt,
+      lastContactAt: null,
+      notes: [],
+      history: [{ id: `h-${id}-0`, at: createdAt, title: 'Lead qabul qilindi', detail: `${source}${campaignId ? ' · ' + CAMPAIGNS.find((c) => c.id === campaignId)?.name : ''}` }],
+    }
+  }
+
+  /** One call for `lead` at `atMs`; a sale too when the lead was won. */
+  const addCall = (lead: Lead, atMs: number) => {
+    const sellerId = lead.sellerId ?? pick(BULK_SELLERS)
+    lead.sellerId = sellerId
+    const result = resultFor(lead.status)
+    const duration = result === 'noanswer' ? 15 + Math.floor(r() * 15) : 90 + Math.floor(r() * 420)
+    const id = `C-${callSeq++}`
+    const startedAt = new Date(atMs).toISOString()
+    const ready = duration >= 30
+    calls.push({ id, leadId: lead.id, sellerId, startedAt, duration, result, aiStatus: ready ? 'ready' : 'none', analysis: ready ? buildAnalysis(id, result, duration) : null })
+    lead.lastContactAt = startedAt
+    const mm = String(Math.floor(duration / 60)).padStart(2, '0')
+    const ss = String(duration % 60).padStart(2, '0')
+    lead.history.push({ id: `h-${lead.id}-1`, at: startedAt, title: `Qo‘ng‘iroq yakunlandi · ${mm}:${ss}`, detail: ready ? 'AI tahlili tayyor' : 'Javob berilmadi' })
+    if (lead.status === 'won') {
+      const amount = PRODUCTS.find((p) => p.name === lead.product)?.price ?? 1_500_000
+      sales.push({ id: `S-${lead.id}`, leadId: lead.id, sellerId, product: lead.product, amount, payment: r() < 0.8 ? 'paid' : 'partial', note: 'Mijoz taklifni qabul qildi', at: startedAt })
+      lead.history.push({ id: `h-${lead.id}-2`, at: startedAt, title: 'Sotuv yakunlandi', detail: `${lead.product} · ${amount.toLocaleString('en-US')} so‘m` })
+    }
+  }
+
+  /** Call shortly after the lead arrived, same day, never in the future. */
+  const callAfter = (createdMs: number) => Math.max(createdMs + 30000, Math.min(createdMs + (5 + Math.floor(r() * 115)) * 60000, nowMs - 30000))
+
+  const addWeek = (counts: Record<string, number>, range: [number, number]) => {
+    const statuses = Object.entries(counts).flatMap(([st, n]) => Array<string>(Math.max(0, n)).fill(st))
+    const days = dayPlan(statuses.length, range)
+    for (let i = statuses.length - 1; i > 0; i--) {
+      const j = Math.floor(r() * (i + 1))
+      ;[statuses[i], statuses[j]] = [statuses[j], statuses[i]]
+    }
+    const made: Lead[] = []
+    statuses.forEach((st, i) => {
+      const created = timeOn(days[i])
+      const lead = makeLead(st, created)
+      if (st !== 'new') addCall(lead, callAfter(created))
+      leads.push(lead)
+      made.push(lead)
+    })
+    return made
+  }
+
+  // ---- current week: top up what the hand-written leads already cover ----
+  const curExisting = (st: string) => leads.filter((l) => l.status === st && within(l.createdAt, ...CUR)).length
+  const curCounts: Record<string, number> = {}
+  for (const [st, n] of Object.entries(CUR_TARGET)) curCounts[st] = n - curExisting(st)
+  const curMade = addWeek(curCounts, CUR)
+
+  // ---- previous week (for the growth percentages) ----
+  const prevCalls = calls.filter((c) => within(c.startedAt, ...PRV)).length
+  const prevSales = sales.filter((x) => within(x.at, ...PRV)).length
+  const oldWins = Math.max(0, PREV.sales - PREV.won - prevSales)
+  const prevContacted = Math.max(PREV.won + PREV.lost, PREV.calls - prevCalls - oldWins)
+  const rest = prevContacted - PREV.won - PREV.lost
+  const prevCounts: Record<string, number> = {
+    won: PREV.won,
+    lost: PREV.lost,
+    contacted: Math.round(rest * 0.3),
+    interested: Math.round(rest * 0.25),
+    followup: Math.round(rest * 0.2),
+    new: PREV.leads - prevContacted,
+  }
+  prevCounts.offer = rest - prevCounts.contacted - prevCounts.interested - prevCounts.followup
+  addWeek(prevCounts, PRV)
+
+  // Older leads that closed during the previous week (sales there without counting as its leads).
+  for (let i = 0; i < oldWins; i++) {
+    const lead = makeLead('won', timeOn(-14 - Math.floor(r() * 7)))
+    addCall(lead, timeOn(PRV[0] + Math.floor(r() * 7)))
+    leads.push(lead)
+  }
+
+  // ---- open follow-ups due by the end of today ----
+  const endOfToday = addDays(today, 1).getTime()
+  let open = followups.filter((f) => !f.done && new Date(f.due).getTime() < endOfToday).length
+  const NOTES = ['Qayta qo‘ng‘iroq', 'Taklif yuborish', 'Narx bo‘yicha javob', 'Ehtiyojni aniqlash']
+  for (const lead of curMade) {
+    if (open >= OPEN_FOLLOWUPS) break
+    if (!lead.sellerId || !['followup', 'interested', 'offer'].includes(lead.status)) continue
+    const due = addDays(today, -Math.floor(r() * 4))
+    due.setHours(9 + Math.floor(r() * 9), r() < 0.5 ? 0 : 30, 0, 0)
+    if (due.getTime() < new Date(lead.createdAt).getTime()) continue
+    const f: FollowUp = { id: `F-${fuSeq++}`, leadId: lead.id, sellerId: lead.sellerId, due: due.toISOString(), note: pick(NOTES), reminder: 15, kind: pick<FollowUp['kind']>(['followup', 'call', 'offer']), done: false }
+    followups.push(f)
+    lead.history.push({ id: `h-${f.id}`, at: new Date(Math.min(nowMs, due.getTime() - 3600000 * 4, Math.max(new Date(lead.createdAt).getTime(), due.getTime() - 3600000 * 4))).toISOString(), title: 'Follow-up belgilandi', detail: f.note })
+    open++
   }
 }

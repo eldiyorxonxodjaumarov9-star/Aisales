@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Icon } from '../../components/Icon'
 import { Button, StateBlock } from '../../components/ui'
@@ -10,6 +11,7 @@ export default function SellerLeads() {
   const { state } = useDemo()
   const me = useMe()
   const [params, setParams] = useSearchParams()
+  const [shown, setShown] = useState(20)
   const q = params.get('q') ?? ''
   const status = params.get('status') ?? ''
   const set = (k: string, v: string) => {
@@ -45,7 +47,12 @@ export default function SellerLeads() {
           <StateBlock kind="empty" title="Lead topilmadi" text={q || status ? 'Qidiruv yoki filtrni o‘zgartiring.' : 'Sizga hali lead biriktirilmagan.'} action={(q || status) && <Button variant="soft" onClick={() => setParams({}, { replace: true })}>Tozalash</Button>} />
         </div>
       ) : (
-        list.map((l) => <LeadCard key={l.id} lead={l} mode="status" />)
+        list.slice(0, shown).map((l) => <LeadCard key={l.id} lead={l} mode="status" />)
+      )}
+      {list.length > shown && (
+        <Button variant="secondary" block onClick={() => setShown((n) => n + 20)}>
+          Yana ko‘rsatish ({list.length - shown})
+        </Button>
       )}
     </SellerPage>
   )

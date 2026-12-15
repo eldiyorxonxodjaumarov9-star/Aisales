@@ -276,6 +276,9 @@ export default function Leads() {
 
 const KANBAN_COLS: Record<string, string> = { new: 'Yangi', contacted: 'Aloqada', interested: 'Qiziqmoqda', offer: 'Taklif', won: 'Sotuv' }
 
+/** Cards rendered per column at first; more load as the column is scrolled. */
+const KANBAN_PAGE = 20
+
 function Kanban({ leads }: { leads: Lead[] }) {
   const { state, actions } = useDemo()
   const navigate = useNavigate()
@@ -283,7 +286,17 @@ function Kanban({ leads }: { leads: Lead[] }) {
   const toast = useToast()
   const [dragId, setDragId] = useState<string | null>(null)
   const [over, setOver] = useState<string | null>(null)
-  const nextFu = (leadId: string) => state.followups.filter((f) => f.leadId === leadId && !f.done).sort((a, b) => a.due.localeCompare(b.due))[0]
+  const [shown, setShown] = useState<Record<string, number>>({})
+  const nextFuMap = useMemo(() => {
+    const m = new Map<string, (typeof state.followups)[number]>()
+    for (const f of state.followups) {
+      if (f.done) continue
+      const cur = m.get(f.leadId)
+      if (!cur || f.due < cur.due) m.set(f.leadId, f)
+    }
+    return m
+  }, [state.followups])
+  const nextFu = (leadId: string) => nextFuMap.get(leadId)
   const sellerName = (id: string | null) => state.sellers.find((s) => s.id === id)?.name.split(' ')[0] ?? 'Biriktirilmagan'
   const move = (lead: Lead, to: string) => {
     if (lead.status === to) return
@@ -298,6 +311,7 @@ function Kanban({ leads }: { leads: Lead[] }) {
     <div className="kanban" aria-label="Kanban doskasi">
       {state.statuses.filter((st) => KANBAN_COLS[st.key]).map((st) => {
         const items = leads.filter((l) => l.status === st.key)
+        const limit = shown[st.key] ?? KANBAN_PAGE
         return (
           <section
             key={st.key}
@@ -321,8 +335,14 @@ function Kanban({ leads }: { leads: Lead[] }) {
               <span>{KANBAN_COLS[st.key]}</span>
               <span className="count">{fmtNum(items.length)}</span>
             </header>
-            <div className="kanban-cards">
-              {items.map((l) => {
+            <div
+              className="kanban-cards"
+              onScroll={(e) => {
+                const el = e.currentTarget
+                if (limit < items.length && el.scrollTop + el.clientHeight > el.scrollHeight - 200) setShown((m) => ({ ...m, [st.key]: limit + KANBAN_PAGE }))
+              }}
+            >
+              {items.slice(0, limit).map((l) => {
                 const fu = nextFu(l.id)
                 return (
                   <article

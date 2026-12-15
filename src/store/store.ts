@@ -24,12 +24,26 @@ function load(): DemoState {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (raw) {
       const parsed = JSON.parse(raw) as DemoState
-      if (parsed.version === DEMO_VERSION) return parsed
+      if (parsed.version === DEMO_VERSION) return hydrate(parsed)
     }
   } catch {
     /* corrupted storage falls back to seed */
   }
   return createSeed()
+}
+
+/**
+ * AI analyses are deterministic (call id, result, duration), so they are not written to storage:
+ * a ready call is saved without its analysis and rebuilt on load. Keeps the dense demo data well
+ * under the localStorage limit.
+ */
+function dehydrate(state: DemoState): string {
+  return JSON.stringify({ ...state, calls: state.calls.map((c) => (c.aiStatus === 'ready' && c.analysis ? { ...c, analysis: null } : c)) })
+}
+
+function hydrate(state: DemoState): DemoState {
+  for (const c of state.calls) if (c.aiStatus === 'ready' && !c.analysis) c.analysis = buildAnalysis(c.id, c.result, c.duration)
+  return state
 }
 
 export const RESULT_TO_STATUS: Record<CallResult, string> = {
@@ -61,7 +75,13 @@ export function useDemoStore() {
   }, [state])
 
   useEffect(() => {
-    const t = setTimeout(() => localStorage.setItem(STORAGE_KEY, JSON.stringify(state)), 150)
+    const t = setTimeout(() => {
+      try {
+        localStorage.setItem(STORAGE_KEY, dehydrate(state))
+      } catch {
+        /* storage full or blocked: the demo keeps working in memory */
+      }
+    }, 150)
     return () => clearTimeout(t)
   }, [state])
 

@@ -142,9 +142,16 @@ Ustunlar: maket fayli · ilova yo'li · farqlar (globaldan tashqari) · tuzatish
 2. Login sahifasidagi demo rol tugmalari olib tashlandi (email bilan kirish ishlaydi).
 3. Live rejimda soxta ma'lumot ko'rsatilmaydi; o'zgarishlar faqat demo store va UI'ga tegishli.
 
-## 5. Ochiq masala: demo qiymatlari
+## 5. Demo qiymatlari (egasi 2-variantni tanladi)
 
-Maketdagi raqamlar (1,284 lead, 947 qo'ng'iroq, 183 sotuv, "04 Okt – 10 Okt 2026", billing 5,284/50,000 va h.k.) namuna. Ilovada ular demo store'dan hisoblanadi (masalan, oxirgi 7 kunda 32 lead). Ularni aynan ko'rsatish uchun ~2,500 lead va ~2,000 qo'ng'iroq yaratish kerak bo'ladi. Bu brauzer localStorage chegarasiga (~5 MB) yaqinlashadi va sahifalarni sekinlashtiradi. Raqamlarni qo'lda yozib qo'yish esa ular boshqa sahifalardagi ma'lumot bilan mos kelmasligiga olib keladi. Egasi qarori kutilmoqda.
+Demo store (v6) endi maketdagi namuna haftani haqiqiy yozuvlar bilan to'ldiradi: joriy 7 kunda 1,284 lead, 947 qo'ng'iroq, 183 sotuv; voronka 947 / 562 / 314 / 183; manbalar 52 / 28 / 12 / 8 %; o'sish: lead ↑14.2 %, qo'ng'iroq ↑8.4 %. Jami 2,544 lead, 1,991 qo'ng'iroq, 358 sotuv. AI tahlillari xotiraga yozilmaydi (yuklashda qayta hisoblanadi), localStorage ≈ 1.7 MB.
+
+Maketning o'zidagi qarama-qarshiliklar sabab to'liq mos bo'lmagan qiymatlar:
+- Konversiya 14.3 % (183 / 1,284 = 14.25 %; maketda 14.2 %).
+- Sotuvlar o'sishi ↑12.3 % (maketda ↑12.1 %).
+- Yo'qotilgan 154 (maketdagi "Rad etdi 12 %" bilan mos; maketdagi 421 bu bilan zid).
+- Follow-up kerak 87, o'tgan davrga nisbatan ↑100 % (o'tgan davrda ochiq follow-up yo'q).
+- Sana chipi bugungi haftani ko'rsatadi ("04 Okt – 10 Okt 2026" emas), chunki follow-up va "bugun" bloklari joriy sanaga bog'liq.
 
 ## 6. UI'dan olib tashlangan (kodi saqlangan) funksiyalar
 
