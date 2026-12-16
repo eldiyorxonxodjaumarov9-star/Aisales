@@ -6,11 +6,12 @@ import type { Prisma } from '../generated/prisma/client.js'
 import { assertAssignable, assertNotArchived, getLeadFor, isUuid } from '../crm/access.js'
 import { uuidField } from '../crm/input.js'
 import { followUpDto, KIND_IN } from '../crm/serialize.js'
-import { forbidden, notFound } from '../lib/errors.js'
+import { conflict, forbidden, notFound } from '../lib/errors.js'
 import { parse } from '../lib/validate.js'
 
 const kindField = z.enum(['followup', 'call', 'offer', 'task'])
 const createBody = z.object({
+  id: uuidField.optional(),
   due: z.iso.datetime({ offset: true }),
   note: z.string().trim().max(2000).default(''),
   reminder: z.number().int().min(0).max(7 * 24 * 60).default(15),
@@ -69,13 +70,20 @@ export async function followUpRoutes(app: FastifyInstance, opts: { db: Db }) {
     const auth = authOf(req)
     const body = parse(createBody, req.body)
     const lead = await getLeadFor(db, auth, req.params.id)
+    if (body.id) {
+      const existing = await db.followUp.findUnique({ where: { id: body.id } })
+      if (existing) {
+        if (existing.leadId === lead.id && existing.createdById === auth.userId) return reply.code(200).send(followUpDto(existing))
+        throw conflict('ID_CONFLICT', 'Bu identifikator band')
+      }
+    }
     assertNotArchived(lead)
     const assignee = auth.role === 'SELLER' ? auth.userId : (body.sellerId ?? lead.assignedUserId ?? auth.userId)
     if (auth.role === 'SELLER' && body.sellerId && body.sellerId !== auth.userId) throw forbidden('Vazifani faqat o‘zingizga belgilashingiz mumkin')
     await assertAssignable(db, auth.companyId, assignee)
     const f = await db.$transaction(async (tx) => {
       const created = await tx.followUp.create({
-        data: { companyId: auth.companyId, leadId: lead.id, assigneeUserId: assignee, dueAt: new Date(body.due), note: body.note, reminderMinutes: body.reminder, kind: KIND_IN[body.kind], createdById: auth.userId },
+        data: { ...(body.id ? { id: body.id } : {}), companyId: auth.companyId, leadId: lead.id, assigneeUserId: assignee, dueAt: new Date(body.due), note: body.note, reminderMinutes: body.reminder, kind: KIND_IN[body.kind], createdById: auth.userId },
       })
       await tx.leadEvent.create({ data: { leadId: lead.id, companyId: auth.companyId, type: 'FOLLOWUP_CREATED', detail: body.note, actorUserId: auth.userId } })
       const data: Prisma.LeadUpdateInput = {}

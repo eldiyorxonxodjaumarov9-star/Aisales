@@ -322,3 +322,76 @@ describe('stage 3.1 — sale, archive', () => {
     await w.app.close()
   })
 })
+
+describe('client ids, sales list, pipeline', () => {
+  it('client-generated lead id: shown at once, retries are idempotent, foreign reuse refused', async () => {
+    const w = await world()
+    const admin = await w.login('admin@a.uz')
+    const id = crypto.randomUUID()
+    const first = await admin.post('/leads', newLead({ id }))
+    expect(first.statusCode).toBe(201)
+    expect(first.json().id).toBe(id)
+    const retry = await admin.post('/leads', newLead({ id }))
+    expect(retry.statusCode).toBe(200)
+    expect(await db.lead.count()).toBe(1)
+    const intruder = await w.login('admin@b.uz')
+    expect((await intruder.post('/leads', newLead({ id }))).json().code).toBe('ID_CONFLICT')
+    await w.app.close()
+  })
+
+  it('follow-up and sale replays with the same id succeed without duplicates', async () => {
+    const w = await world()
+    const admin = await w.login('admin@a.uz')
+    const lead = (await admin.post('/leads', newLead({ sellerId: w.s1.user.id }))).json()
+    const fid = crypto.randomUUID()
+    const due = new Date(Date.now() + 3600000).toISOString()
+    expect((await admin.post(`/leads/${lead.id}/follow-ups`, { id: fid, due })).statusCode).toBe(201)
+    expect((await admin.post(`/leads/${lead.id}/follow-ups`, { id: fid, due })).statusCode).toBe(200)
+    expect(await db.followUp.count()).toBe(1)
+    const v = (await admin.get(`/leads/${lead.id}`)).json().version
+    const sid = crypto.randomUUID()
+    const body = { id: sid, version: v, product: 'Kurs', amountSom: 100 }
+    expect((await admin.post(`/leads/${lead.id}/complete-sale`, body)).statusCode).toBe(201)
+    const replay = await admin.post(`/leads/${lead.id}/complete-sale`, body)
+    expect(replay.statusCode).toBe(201)
+    expect(replay.json().sale.id).toBe(sid)
+    expect((await admin.post(`/leads/${lead.id}/complete-sale`, { ...body, id: crypto.randomUUID() })).json().code).toBe('SALE_EXISTS')
+    expect(await db.sale.count()).toBe(1)
+    await w.app.close()
+  })
+
+  it('GET /sales is scoped: sellers see only their own', async () => {
+    const w = await world()
+    const admin = await w.login('admin@a.uz')
+    for (const s of [w.s1, w.s2]) {
+      const l = (await admin.post('/leads', newLead({ sellerId: s.user.id }))).json()
+      await admin.post(`/leads/${l.id}/complete-sale`, { version: l.version, product: 'P', amountSom: 10 })
+    }
+    expect((await admin.get('/sales')).json().items).toHaveLength(2)
+    const mine = (await (await w.login('s1@a.uz')).get('/sales')).json().items
+    expect(mine).toHaveLength(1)
+    expect(mine[0].sellerId).toBe(w.s1.user.id)
+    await w.app.close()
+  })
+
+  it('custom statuses: add, rename, reorder, delete moves leads to new; system statuses protected', async () => {
+    const w = await world()
+    const admin = await w.login('admin@a.uz')
+    const st = (await admin.post('/lead-statuses', { label: 'Uchrashuv', color: 'cyan' })).json()
+    expect(st).toMatchObject({ label: 'Uchrashuv', system: false })
+    expect((await admin.post('/lead-statuses', { label: 'uchrashuv', color: 'red' })).json().code).toBe('STATUS_EXISTS')
+    expect((await admin.patch(`/lead-statuses/${st.key}`, { label: 'Uchrashuv belgilandi' })).json().label).toBe('Uchrashuv belgilandi')
+    const keys = (await admin.get('/lead-statuses')).json().items.map((s: { key: string }) => s.key)
+    const reordered = [st.key, ...keys.filter((k: string) => k !== st.key)]
+    expect((await admin.post('/lead-statuses/order', { keys: reordered })).json().items[0].key).toBe(st.key)
+    expect((await admin.post('/lead-statuses/order', { keys: keys.slice(1) })).json().code).toBe('INVALID_ORDER')
+    const lead = (await admin.post('/leads', newLead())).json()
+    await admin.post(`/leads/${lead.id}/status`, { status: st.key, version: 1 })
+    expect((await admin.del(`/lead-statuses/${st.key}`)).json().moved).toBe(1)
+    expect((await admin.get(`/leads/${lead.id}`)).json().status).toBe('new')
+    expect((await admin.del('/lead-statuses/won')).json().code).toBe('SYSTEM_STATUS')
+    const s1 = await w.login('s1@a.uz')
+    expect((await s1.post('/lead-statuses', { label: 'X', color: 'red' })).statusCode).toBe(403)
+    await w.app.close()
+  })
+})

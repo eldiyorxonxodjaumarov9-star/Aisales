@@ -12,6 +12,8 @@ import { badRequest, conflict } from '../lib/errors.js'
 import { parse } from '../lib/validate.js'
 
 const createBody = z.object({
+  /** Optional client-generated id: lets the UI show the lead at once and makes retries idempotent. */
+  id: uuidField.optional(),
   name: nameField,
   phone: phoneField,
   email: emailField.optional(),
@@ -49,6 +51,7 @@ const assignBody = z.object({ sellerId: uuidField.nullable(), version: versionFi
 const bulkAssignBody = z.object({ ids: z.array(uuidField).min(1).max(500), sellerId: z.union([uuidField, z.literal('auto')]) })
 const noteBody = z.object({ text: z.string().trim().min(1, 'Izoh bo‘sh').max(4000) })
 const saleBody = z.object({
+  id: uuidField.optional(),
   version: versionField,
   product: z.string().trim().min(1, 'Mahsulotni kiriting').max(200),
   amountSom: z.union([z.string().regex(/^\d{1,15}$/, 'Summa butun son bo‘lsin'), z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)]).transform((v) => BigInt(v)),
@@ -97,6 +100,13 @@ export async function leadRoutes(app: FastifyInstance, opts: { db: Db }) {
   app.post('/leads', { preHandler: signedIn }, async (req, reply) => {
     const auth = authOf(req)
     const body = parse(createBody, req.body)
+    if (body.id) {
+      const existing = await db.lead.findUnique({ where: { id: body.id } })
+      if (existing) {
+        if (existing.companyId === auth.companyId && existing.createdById === auth.userId) return reply.code(200).send(await leadDetail(db, auth.companyId, existing.id))
+        throw conflict('ID_CONFLICT', 'Bu identifikator band')
+      }
+    }
     // Sellers create leads for themselves only.
     const sellerId = auth.role === 'SELLER' ? auth.userId : (body.sellerId ?? null)
     if (sellerId && auth.role === 'ADMIN') await assertAssignable(db, auth.companyId, sellerId)
@@ -105,7 +115,7 @@ export async function leadRoutes(app: FastifyInstance, opts: { db: Db }) {
     if (status === WON) throw conflict('SALE_REQUIRED', 'Sotib oldi holati faqat sotuvni yakunlash orqali qo‘yiladi')
     const lead = await db.$transaction(async (tx) => {
       const l = await tx.lead.create({
-        data: { companyId: auth.companyId, name: body.name, phone: body.phone, email: body.email ?? null, source: body.source, product: body.product, status, assignedUserId: sellerId, createdById: auth.userId },
+        data: { ...(body.id ? { id: body.id } : {}), companyId: auth.companyId, name: body.name, phone: body.phone, email: body.email ?? null, source: body.source, product: body.product, status, assignedUserId: sellerId, createdById: auth.userId },
       })
       await tx.leadEvent.create({ data: { leadId: l.id, companyId: auth.companyId, type: 'CREATED', detail: body.source, actorUserId: auth.userId } })
       if (sellerId) {
@@ -254,6 +264,11 @@ export async function leadRoutes(app: FastifyInstance, opts: { db: Db }) {
     const body = parse(saleBody, req.body)
     const lead = await getLeadFor(db, auth, req.params.id)
     assertNotArchived(lead)
+    if (lead.status === WON && body.id) {
+      // Replay of the same submit (e.g. network retry): answer as if it just succeeded.
+      const sale = await db.sale.findUnique({ where: { leadId: lead.id } })
+      if (sale?.id === body.id) return reply.code(201).send(await leadDetail(db, auth.companyId, lead.id))
+    }
     if (lead.status === WON) throw conflict('SALE_EXISTS', 'Bu lead bo‘yicha sotuv allaqachon yakunlangan')
     assertVersion(lead.version, body.version)
     try {
@@ -261,7 +276,7 @@ export async function leadRoutes(app: FastifyInstance, opts: { db: Db }) {
         const r = await tx.lead.updateMany({ where: { id: lead.id, version: body.version, status: { not: WON } }, data: { status: WON, product: body.product, version: { increment: 1 } } })
         if (r.count !== 1) throw conflict('VERSION_CONFLICT', 'Lead boshqa foydalanuvchi tomonidan o‘zgartirilgan. Sahifani yangilang')
         const sale = await tx.sale.create({
-          data: { companyId: auth.companyId, leadId: lead.id, sellerUserId: lead.assignedUserId ?? auth.userId, product: body.product, amountSom: body.amountSom, payment: PAYMENT_IN[body.payment], note: body.note, createdById: auth.userId },
+          data: { ...(body.id ? { id: body.id } : {}), companyId: auth.companyId, leadId: lead.id, sellerUserId: lead.assignedUserId ?? auth.userId, product: body.product, amountSom: body.amountSom, payment: PAYMENT_IN[body.payment], note: body.note, createdById: auth.userId },
         })
         await tx.leadEvent.create({ data: { leadId: lead.id, companyId: auth.companyId, type: 'STATUS', fromStatus: lead.status, toStatus: WON, actorUserId: auth.userId } })
         await tx.leadEvent.create({ data: { leadId: lead.id, companyId: auth.companyId, type: 'SALE', detail: `${body.product} · ${body.amountSom.toString()} so‘m`, actorUserId: auth.userId } })

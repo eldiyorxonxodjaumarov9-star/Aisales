@@ -14,6 +14,7 @@ import { healthRoutes } from './routes/health.js'
 import { leadRoutes } from './routes/leads.js'
 import { memberRoutes } from './routes/members.js'
 import { notificationRoutes } from './routes/notifications.js'
+import { pipelineRoutes } from './routes/pipeline.js'
 import { settingsRoutes } from './routes/settings.js'
 
 export interface AppDeps {
@@ -80,5 +81,6 @@ export async function buildApp(deps: AppDeps) {
   await app.register(settingsRoutes, { db })
   await app.register(notificationRoutes, { db })
   await app.register(exportRoutes, { db })
+  await app.register(pipelineRoutes, { db })
   return app
 }
