@@ -12,6 +12,8 @@ import { followUpRoutes } from './routes/followups.js'
 import { healthRoutes } from './routes/health.js'
 import { leadRoutes } from './routes/leads.js'
 import { memberRoutes } from './routes/members.js'
+import { notificationRoutes } from './routes/notifications.js'
+import { settingsRoutes } from './routes/settings.js'
 
 export interface AppDeps {
   config: Config
@@ -74,5 +76,7 @@ export async function buildApp(deps: AppDeps) {
   await app.register(leadRoutes, { db })
   await app.register(followUpRoutes, { db })
   await app.register(dashboardRoutes, { db })
+  await app.register(settingsRoutes, { db })
+  await app.register(notificationRoutes, { db })
   return app
 }

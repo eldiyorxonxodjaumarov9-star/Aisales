@@ -2,6 +2,7 @@ import 'dotenv/config'
 import { buildApp } from './app.js'
 import { ConfigError, loadConfig } from './config.js'
 import { createDb } from './db.js'
+import { sweepReminders } from './notify/notify.js'
 
 async function main() {
   let config
@@ -19,12 +20,14 @@ async function main() {
   const app = await buildApp({ config, db })
 
   let closing = false
+  let reminders: NodeJS.Timeout | undefined
   const shutdown = async (signal: string) => {
     if (closing) return
     closing = true
     app.log.info({ signal }, 'shutting down')
     const force = setTimeout(() => process.exit(1), 10_000)
     force.unref()
+    clearInterval(reminders)
     try {
       await app.close()
       await db.$disconnect()
@@ -38,6 +41,11 @@ async function main() {
   process.on('SIGTERM', () => void shutdown('SIGTERM'))
 
   await app.listen({ host: config.HOST, port: config.PORT })
+
+  // Follow-up reminders: one sweep a minute. Dedupe keys make overlapping or repeated sweeps safe.
+  reminders = setInterval(() => {
+    sweepReminders(db).catch((err: unknown) => app.log.error({ err }, 'reminder sweep failed'))
+  }, 60_000)
 }
 
 void main()

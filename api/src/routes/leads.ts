@@ -7,6 +7,7 @@ import { assertAssignable, assertNotArchived, assertVersion, getLeadFor, leadSco
 import { emailField, nameField, phoneField, productField, sourceField, uuidField, versionField } from '../crm/input.js'
 import { eventDto, followUpDto, leadDto, noteDto, PAYMENT_IN, saleDto } from '../crm/serialize.js'
 import { listStatuses, WON } from '../crm/statuses.js'
+import { notify, notifyAssignment } from '../notify/notify.js'
 import { badRequest, conflict } from '../lib/errors.js'
 import { parse } from '../lib/validate.js'
 
@@ -107,7 +108,10 @@ export async function leadRoutes(app: FastifyInstance, opts: { db: Db }) {
         data: { companyId: auth.companyId, name: body.name, phone: body.phone, email: body.email ?? null, source: body.source, product: body.product, status, assignedUserId: sellerId, createdById: auth.userId },
       })
       await tx.leadEvent.create({ data: { leadId: l.id, companyId: auth.companyId, type: 'CREATED', detail: body.source, actorUserId: auth.userId } })
-      if (sellerId) await tx.leadEvent.create({ data: { leadId: l.id, companyId: auth.companyId, type: 'ASSIGNED', detail: await userName(sellerId), actorUserId: auth.userId } })
+      if (sellerId) {
+        const ev = await tx.leadEvent.create({ data: { leadId: l.id, companyId: auth.companyId, type: 'ASSIGNED', detail: await userName(sellerId), actorUserId: auth.userId } })
+        await notifyAssignment(tx, { companyId: auth.companyId, leadId: l.id, leadName: l.name, sellerId, actorId: auth.userId, eventId: ev.id })
+      }
       return l
     })
     return reply.code(201).send(await leadDetail(db, auth.companyId, lead.id))
@@ -186,11 +190,12 @@ export async function leadRoutes(app: FastifyInstance, opts: { db: Db }) {
   })
 
   /** Reassigning moves open follow-ups to the new seller; the previous seller loses access to the lead. */
-  async function assign(companyId: string, actorId: string, lead: { id: string; assignedUserId: string | null; version: number }, sellerId: string | null) {
+  async function assign(companyId: string, actorId: string, lead: { id: string; name: string; assignedUserId: string | null; version: number }, sellerId: string | null) {
     if (lead.assignedUserId === sellerId) return
     await db.$transaction(async (tx) => {
       await tx.lead.update({ where: { id: lead.id }, data: { assignedUserId: sellerId, version: { increment: 1 } } })
-      await tx.leadEvent.create({ data: { leadId: lead.id, companyId, type: sellerId ? 'ASSIGNED' : 'UNASSIGNED', detail: await userName(sellerId), actorUserId: actorId } })
+      const ev = await tx.leadEvent.create({ data: { leadId: lead.id, companyId, type: sellerId ? 'ASSIGNED' : 'UNASSIGNED', detail: await userName(sellerId), actorUserId: actorId } })
+      if (sellerId) await notifyAssignment(tx, { companyId, leadId: lead.id, leadName: lead.name, sellerId, actorId, eventId: ev.id })
       if (sellerId) await tx.followUp.updateMany({ where: { leadId: lead.id, status: 'OPEN' }, data: { assigneeUserId: sellerId } })
     })
   }
@@ -255,12 +260,16 @@ export async function leadRoutes(app: FastifyInstance, opts: { db: Db }) {
       await db.$transaction(async (tx) => {
         const r = await tx.lead.updateMany({ where: { id: lead.id, version: body.version, status: { not: WON } }, data: { status: WON, product: body.product, version: { increment: 1 } } })
         if (r.count !== 1) throw conflict('VERSION_CONFLICT', 'Lead boshqa foydalanuvchi tomonidan o‘zgartirilgan. Sahifani yangilang')
-        await tx.sale.create({
+        const sale = await tx.sale.create({
           data: { companyId: auth.companyId, leadId: lead.id, sellerUserId: lead.assignedUserId ?? auth.userId, product: body.product, amountSom: body.amountSom, payment: PAYMENT_IN[body.payment], note: body.note, createdById: auth.userId },
         })
         await tx.leadEvent.create({ data: { leadId: lead.id, companyId: auth.companyId, type: 'STATUS', fromStatus: lead.status, toStatus: WON, actorUserId: auth.userId } })
         await tx.leadEvent.create({ data: { leadId: lead.id, companyId: auth.companyId, type: 'SALE', detail: `${body.product} · ${body.amountSom.toString()} so‘m`, actorUserId: auth.userId } })
         await tx.followUp.updateMany({ where: { leadId: lead.id, status: 'OPEN' }, data: { status: 'DONE', doneAt: new Date() } })
+        const admins = await tx.membership.findMany({ where: { companyId: auth.companyId, role: 'ADMIN', status: 'ACTIVE', userId: { not: auth.userId } }, select: { userId: true } })
+        for (const a of admins) {
+          await notify(tx, { companyId: auth.companyId, userId: a.userId, kind: 'sale', title: 'Sotuv yakunlandi', detail: `${lead.name} · ${body.product} · ${body.amountSom.toString()} so‘m`, link: `/admin/leads/${lead.id}`, dedupeKey: `sale:${sale.id}` })
+        }
       })
     } catch (e) {
       if ((e as { code?: string }).code === 'P2002') throw conflict('SALE_EXISTS', 'Bu lead bo‘yicha sotuv allaqachon yakunlangan')
