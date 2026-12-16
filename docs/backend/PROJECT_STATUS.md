@@ -75,3 +75,43 @@ To‘liq lokal nusxani olish → qayta audit (API typecheck/build/test salesai_t
 
 ### Keyingi
 Maketlar berildi → DESIGN_AUDIT (49 ekran).
+
+## Seans 4 — 15–16.12.2026 — Backend noldan qurildi (1 → 4C) va frontend live rejimga ulandi
+
+**Branch:** `backend/rebuild` (origin/main’dan) · push qilingan · main’ga merge qilinmagan (egasi ruxsati kerak)
+**Muhit:** Windows 11, Node v26.15, PostgreSQL 16 — alohida klaster `D:\EskiKompyuter\PostgreSQL\data-salesai`, port 5433, faqat 127.0.0.1 (Windows servisi emas, `pg_ctl` bilan ishga tushiriladi). Bazalar: `salesai_dev`, `salesai_test`.
+
+### Commitlar
+| Commit | Bosqich |
+|---|---|
+| (1-commit) | 1 — Fastify, Prisma 7, health, config, graceful shutdown |
+| 8c23e93 | 2 — login/me/logout, Argon2id, HttpOnly sessiya (faqat SHA-256 hash), CSRF double-submit, RBAC, login limiti, bootstrap |
+| ddf141d | 3 / 3.1 — leadlar, statuslar, tarix, izohlar, follow-up, sotuv (bitta tranzaksiya), arxiv, optimistik versiya |
+| 17910dc | 4A — dashboard KPI, kunlik qatorlar, manba/status/voronka, sotuvchilar jadvali (Asia/Tashkent) |
+| ab870bc | 4B — kompaniya/profil/a’zolar (vaqtinchalik parol, oxirgi admin himoyasi), bildirishnomalar, eslatma sweep |
+| 72a3125 | 4C — CSV/XLSX/PDF eksport (DejaVu shrift), 5000 limit, 413/404, formula injection himoyasi |
+| 4d1da7b | Mijoz tomondagi UUID (idempotent yaratish), sotuvlar ro‘yxati, status CRUD/tartib |
+| f8d4e92 | Frontend live rejim: login, majburiy parol almashtirish, barcha CRM amallari API orqali, server eksporti, ulanmagan modullar holati |
+
+### Tekshiruv
+| Buyruq / sinov | Natija |
+|---|---|
+| `api`: `npm run typecheck` | exit 0 |
+| `api`: `npm run lint` (oxlint) | 0 xato, 0 warning |
+| `api`: `npm test` (salesai_test) | 6 fayl, **74/74 PASS** |
+| `api`: build + `node dist/server.js` | /health/live va /health/ready → ok |
+| FE: `npx tsc -b`, `npm run lint`, `npm run build` | exit 0, 0/0 |
+| PDF namunasi (6 sahifa) | kirill va ‘ to‘g‘ri, bo‘sh sahifa yo‘q |
+| Brauzer live, 1440: admin login → vaqtinchalik parolni almashtirish → dashboard (bo‘sh, haqiqiy) → sotuvchi yaratish (parol bir marta ko‘rsatiladi) → lead qo‘shish → “Sotib oldi” → sotuv dialogi → hisobotlar | PASS, ma’lumot bazadan |
+| Brauzer live: eksport sales.xlsx / leads.pdf / sellers.csv | 200, fayl nomi va qator soni to‘g‘ri; calls → 503 |
+| Brauzer live, 390: sotuvchi login → parol almashtirish → bosh sahifa, leadlar, profil | PASS |
+| Ulanmagan bo‘limlar (qo‘ng‘iroqlar, AI, reklama, Meta, xabarlar, billing, 2FA) | “hali ulanmagan” holati, demo ma’lumot yo‘q (E11) |
+
+### Live rejimda hali yo‘q (keyingi bosqichlar)
+Telefoniya/audio (5–6), transkripsiya (7), AI Coach va lead bahosi (8), Meta Lead Ads, billing, 2FA, email/Telegram xabarnomalar, taklif havolasi (hozircha admin vaqtinchalik parol beradi).
+
+### Egasi ruxsatini kutayotganlar
+1. Production uchun hosting va PostgreSQL (pullik bo‘lishi mumkin) tanlash.
+2. `backend/rebuild` → `main` merge (Vercel production deploy shu bilan ishga tushadi).
+3. Vercel env: `VITE_APP_MODE=live`, `VITE_API_BASE` (API manzili).
+4. Domen.

@@ -14,10 +14,10 @@ Eski Cursor test sonlari (6/6, 18/18 …) endi faqat tarixiy REPORTED ma’lumot
 
 - Stek: Node.js (LTS+), TypeScript, Fastify 5, Prisma 7 (`@prisma/adapter-pg`), PostgreSQL 16, Zod, Vitest, oxlint.
 - Bazalar: `salesai_dev` (ishlab chiqish) va `salesai_test` (faqat testlar). Testlar faqat `salesai_test` ga ulanadi; boshqa bazaga ulanishga urinsa testlar ishga tushmaydi (himoya).
-- Faol PostgreSQL: Windows servisi `postgresql-x64-16`, **port 5433** (D:\PostgreSQL). 5432 band emas.
+- PostgreSQL 16: alohida klaster `D:\EskiKompyuter\PostgreSQL\data-salesai`, **port 5433**, faqat 127.0.0.1, `pg_ctl` bilan ishga tushiriladi.
 - Maxfiy fayllar (`api/.env`, `api/.env.test`, `api/.bootstrap.local.json`) Gitga tushmaydi. Faqat `api/.env.example` (qiymatsiz).
 - Har bosqich oxirida: API typecheck/lint/build/test + FE `tsc -b`/lint/build — 0 xato, 0 warning.
-- Commit/push/deploy/production — faqat egasi ruxsati bilan.
+- `main` dan boshqa branchga commit/push mumkin; main ga merge, production deploy va pullik xizmatlar — faqat egasi ruxsati bilan.
 
 ## Demo ↔ Live ajratish (frontend)
 
