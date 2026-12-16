@@ -1,0 +1,3 @@
+# The backend in api/ is deployed separately; without this, Vercel builds api/ as Vercel Functions.
+api/
+docs/
