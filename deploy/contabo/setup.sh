@@ -86,7 +86,8 @@ fi
 
 if [ "$PROXY" = nginx ]; then
   say "3/7 HTTPS: mavjud nginx ishlatiladi (+ certbot)"
-  if ! command -v certbot >/dev/null || ! certbot plugins 2>/dev/null | grep -q nginx; then apt-get install -y certbot python3-certbot-nginx; fi
+  # Webroot mode: works with any certbot (apt or snap) and needs no nginx plugin.
+  command -v certbot >/dev/null || apt-get install -y certbot
 else
   say "3/7 HTTPS: Caddy"
 fi
@@ -141,7 +142,7 @@ sudo -u "$APP_USER" bash -c "set -euo pipefail; export PATH='$NODE_BIN':\$PATH; 
   npx prisma migrate deploy
   npm run build"
 
-say "6/7 Xizmat (systemd) va Caddy"
+say "6/7 Xizmat (systemd) va HTTPS ($PROXY)"
 cat > /etc/systemd/system/salesai-api.service <<UNIT
 [Unit]
 Description=SalesAI API
@@ -171,30 +172,52 @@ systemctl restart salesai-api
 
 if [ "$PROXY" = nginx ]; then
   if [ -d /etc/nginx/sites-enabled ]; then NGX_FILE=/etc/nginx/sites-available/salesai-api; else NGX_FILE=/etc/nginx/conf.d/salesai-api.conf; fi
-  cat > "$NGX_FILE" <<NGINX
-# SalesAI API (created by setup.sh). Other sites are not changed.
-server {
-    listen 80;
-    listen [::]:80;
-    server_name $DOMAIN;
-    client_max_body_size 2m;
-    location / {
-        proxy_pass http://127.0.0.1:$API_PORT;
-        proxy_http_version 1.1;
-        proxy_set_header Host \$host;
-        proxy_set_header X-Real-IP \$remote_addr;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto \$scheme;
-        proxy_read_timeout 120s;
-    }
-}
-NGINX
-  [ "$NGX_FILE" = /etc/nginx/conf.d/salesai-api.conf ] || ln -sf "$NGX_FILE" /etc/nginx/sites-enabled/salesai-api
-  nginx -t || { rm -f /etc/nginx/sites-enabled/salesai-api /etc/nginx/conf.d/salesai-api.conf; die "nginx sozlamasi xato, SalesAI fayli olib tashlandi (boshqa saytlarga tegilmadi)"; }
-  systemctl reload nginx
-  certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos --register-unsafely-without-email --redirect --keep-until-expiring
-  nginx -t
-  systemctl reload nginx
+  ACME_ROOT=/var/www/salesai-acme
+  install -d "$ACME_ROOT"
+  CERT_DIR="/etc/letsencrypt/live/$DOMAIN"
+  write_nginx() {
+    {
+      echo "# SalesAI API (created by setup.sh). Other sites are not changed."
+      echo "server {"
+      echo "    listen 80;"
+      echo "    listen [::]:80;"
+      echo "    server_name $DOMAIN;"
+      echo "    location /.well-known/acme-challenge/ { root $ACME_ROOT; }"
+      if [ "$1" = https ]; then
+        echo "    location / { return 301 https://\$host\$request_uri; }"
+        echo "}"
+        echo "server {"
+        echo "    listen 443 ssl;"
+        echo "    listen [::]:443 ssl;"
+        echo "    server_name $DOMAIN;"
+        echo "    ssl_certificate $CERT_DIR/fullchain.pem;"
+        echo "    ssl_certificate_key $CERT_DIR/privkey.pem;"
+        echo "    ssl_protocols TLSv1.2 TLSv1.3;"
+      fi
+      echo "    client_max_body_size 2m;"
+      echo "    location / {"
+      echo "        proxy_pass http://127.0.0.1:$API_PORT;"
+      echo "        proxy_http_version 1.1;"
+      echo "        proxy_set_header Host \$host;"
+      echo "        proxy_set_header X-Real-IP \$remote_addr;"
+      echo "        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;"
+      echo "        proxy_set_header X-Forwarded-Proto \$scheme;"
+      echo "        proxy_read_timeout 120s;"
+      echo "    }"
+      echo "}"
+    } > "$NGX_FILE"
+    [ "$NGX_FILE" = /etc/nginx/conf.d/salesai-api.conf ] || ln -sf "$NGX_FILE" /etc/nginx/sites-enabled/salesai-api
+    nginx -t || { rm -f /etc/nginx/sites-enabled/salesai-api /etc/nginx/conf.d/salesai-api.conf; systemctl reload nginx || true; die "nginx sozlamasi xato, SalesAI fayli olib tashlandi (boshqa saytlarga tegilmadi)"; }
+    systemctl reload nginx
+  }
+  if [ -f "$CERT_DIR/fullchain.pem" ]; then
+    write_nginx https
+  else
+    write_nginx http
+    certbot certonly --webroot -w "$ACME_ROOT" -d "$DOMAIN" --non-interactive --agree-tos --register-unsafely-without-email \
+      --deploy-hook "systemctl reload nginx" || die "HTTPS sertifikatini olib bo'lmadi. Tekshiring: 80-port internetdan ochiqmi (Contabo firewall)?"
+    write_nginx https
+  fi
 else
 install -d /etc/caddy/sites
 cat > /etc/caddy/sites/salesai.caddy <<CADDY
