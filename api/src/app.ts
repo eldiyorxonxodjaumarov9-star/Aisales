@@ -8,6 +8,7 @@ import { installAuth } from './auth/session.js'
 import { AppError } from './lib/errors.js'
 import { authRoutes } from './routes/auth.js'
 import { dashboardRoutes } from './routes/dashboard.js'
+import { exportRoutes } from './routes/exports.js'
 import { followUpRoutes } from './routes/followups.js'
 import { healthRoutes } from './routes/health.js'
 import { leadRoutes } from './routes/leads.js'
@@ -78,5 +79,6 @@ export async function buildApp(deps: AppDeps) {
   await app.register(dashboardRoutes, { db })
   await app.register(settingsRoutes, { db })
   await app.register(notificationRoutes, { db })
+  await app.register(exportRoutes, { db })
   return app
 }
