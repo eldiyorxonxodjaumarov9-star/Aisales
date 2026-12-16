@@ -137,7 +137,7 @@ else
 fi
 sudo -u "$APP_USER" bash -c "set -euo pipefail; export PATH='$NODE_BIN':\$PATH; set -a; . '$ENV_FILE'; set +a
   cd '$APP_DIR/api'
-  npm ci --no-audit --no-fund
+  npm ci --include=dev --no-audit --no-fund
   npx prisma migrate deploy
   npm run build"
 
