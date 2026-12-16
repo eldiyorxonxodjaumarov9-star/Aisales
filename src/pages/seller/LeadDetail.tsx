@@ -3,6 +3,8 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { CallButton } from '../../components/CallButton'
 import { Avatar, Badge, Button, StateBlock, Textarea } from '../../components/ui'
 import { tempOf } from '../../lib/meta'
+import { IS_LIVE } from '../../lib/mode'
+import { useLeadDetail } from '../../live/context'
 import { useToast } from '../../components/toast'
 import { SellerPage } from '../../layouts/SellerLayout'
 import { useDemo } from '../../store/store'
@@ -20,6 +22,7 @@ export default function SellerLeadDetail() {
   const [err, setErr] = useState('')
   const [editing, setEditing] = useState(false)
   const now = useNow()
+  useLeadDetail(id)
   const lead = state.leads.find((l) => l.id === id)
   if (!lead || lead.sellerId !== me.id)
     return (
@@ -50,7 +53,7 @@ export default function SellerLeadDetail() {
         <div className="m-lead-meta">
           {lead.source} · {lead.product}
         </div>
-        <div className="m-lead-score">AI ball: {lead.score} / 100 · taxmin</div>
+        <div className="m-lead-score">{IS_LIVE ? 'AI baholash hali ulanmagan' : `AI ball: ${lead.score} / 100 · taxmin`}</div>
         <CallButton phone={lead.phone} archived={!!lead.archivedAt} allowed={lead.sellerId === me.id} onDemoCall={() => navigate(`/seller/call/${lead.id}`)} />
       </div>
 

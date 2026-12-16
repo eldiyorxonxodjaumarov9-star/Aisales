@@ -4,7 +4,7 @@ import { Icon } from './Icon'
 import { initials } from '../lib/format'
 import { RESULT_META, type Tone } from '../lib/meta'
 import { useDemo } from '../store/store'
-import { resultsLabel } from '../lib/mode'
+import { IS_LIVE, resultsLabel } from '../lib/mode'
 
 type BtnVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'soft' | 'success'
 
@@ -355,5 +355,6 @@ export function Sparkline({ data, color }: { data: number[]; color: string }) {
 }
 
 export function DemoTag() {
+  if (IS_LIVE) return null
   return <span className="demo-tag" title="Lokal demo — tashqi xizmatga ulanmagan">Demo</span>
 }

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Icon } from '../../components/Icon'
 import { Badge, Button, Card, PageHeader, Pagination, Popover, Select, StateBlock, StatusBadge } from '../../components/ui'
-import { tempOf } from '../../lib/meta'
+import { scoreText, tempOf } from '../../lib/meta'
 import { useToast } from '../../components/toast'
 import { useDemo } from '../../store/store'
 import { useDialogs } from '../../dialogs/Dialogs'
@@ -240,7 +240,7 @@ export default function Leads() {
                           <td onClick={(e) => e.stopPropagation()}>
                             <StatusPicker lead={l} compact />
                           </td>
-                          <td>{l.score}</td>
+                          <td>{scoreText(l.score)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -255,7 +255,7 @@ export default function Leads() {
                           {l.phone} · {l.source} · {sellerName(l.sellerId)}
                         </div>
                         <div className="row" style={{ marginTop: 6 }}>
-                          <Badge tone={tempOf(l.score).tone}>AI {l.score}</Badge>
+                          <Badge tone={tempOf(l.score).tone}>AI {scoreText(l.score)}</Badge>
                         </div>
                       </button>
                       <div className="stack-sm" style={{ alignItems: 'flex-end' }}>
@@ -365,7 +365,7 @@ function Kanban({ leads }: { leads: Lead[] }) {
                     <span className="kcard-meta">
                       {l.source} · {l.product.replace(' paket', '')}
                     </span>
-                    <span className="badge badge-purple kcard-score">AI ball: {l.score}</span>
+                    <span className="badge badge-purple kcard-score">AI ball: {scoreText(l.score)}</span>
                     <div className="kcard-foot">
                       <span className="kcard-meta ellipsis">
                         {sellerName(l.sellerId)}

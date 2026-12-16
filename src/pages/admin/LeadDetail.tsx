@@ -6,7 +6,10 @@ import { useDemo } from '../../store/store'
 import { useDialogs } from '../../dialogs/Dialogs'
 import type { CallResult, Lead } from '../../store/types'
 import { fmtDate, fmtDuration, fmtRelativeDay, fmtTime } from '../../lib/format'
-import { RESULT_META, tempOf } from '../../lib/meta'
+import { RESULT_META, scoreText, tempOf } from '../../lib/meta'
+import { IS_LIVE } from '../../lib/mode'
+import { CallButton } from '../../components/CallButton'
+import { useLeadDetail } from '../../live/context'
 import { useNow } from '../../lib/useNow'
 
 export default function LeadDetail() {
@@ -19,6 +22,7 @@ export default function LeadDetail() {
   const [noteErr, setNoteErr] = useState('')
   const [calling, setCalling] = useState(false)
   const now = useNow()
+  useLeadDetail(id)
   const lead = state.leads.find((l) => l.id === id)
   if (!lead)
     return (
@@ -48,7 +52,7 @@ export default function LeadDetail() {
         <Card className="lead-info-card">
           <div className="card-title">{lead.name}</div>
           <div className="card-sub">
-            Lead #{lead.id} · {fmtDate(lead.createdAt)}
+            Lead #{lead.displayId ?? lead.id} · {fmtDate(lead.createdAt)}
           </div>
           <div className="lead-id">
             <Avatar name={lead.name} size={48} />
@@ -83,7 +87,7 @@ export default function LeadDetail() {
             </div>
             <div>
               <dt>AI lead score</dt>
-              <dd>{lead.score} / 100 · AI taxmini</dd>
+              <dd>{IS_LIVE ? 'AI baholash hali ulanmagan' : `${scoreText(lead.score)} / 100 · AI taxmini`}</dd>
             </div>
             <div>
               <dt>Oxirgi aloqa</dt>
@@ -100,9 +104,13 @@ export default function LeadDetail() {
               </dd>
             </div>
           </dl>
-          <Button block onClick={() => setCalling(true)}>
-            Qo‘ng‘iroq qilish
-          </Button>
+          {IS_LIVE ? (
+            <CallButton phone={lead.phone} archived={!!lead.archivedAt} allowed onDemoCall={() => setCalling(true)} />
+          ) : (
+            <Button block onClick={() => setCalling(true)}>
+              Qo‘ng‘iroq qilish
+            </Button>
+          )}
         </Card>
 
         <div className="detail-main">

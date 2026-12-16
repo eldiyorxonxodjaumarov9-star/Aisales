@@ -9,6 +9,26 @@ import { useDialogs } from '../../dialogs/Dialogs'
 import { STATUS_HEX } from '../../store/metrics'
 import type { LeadStatus, Settings } from '../../store/types'
 import { MONTHS, fmtDate, fmtDateTime, isValidEmail, isValidPhone } from '../../lib/format'
+import { IS_LIVE } from '../../lib/mode'
+import { api, ApiError } from '../../lib/api'
+
+/** Live mode: sections whose backend module is not built yet show this instead of editable demo values. */
+const LIVE_PENDING: Record<string, { title: string; text: string }> = {
+  roles: { title: 'Rollar hozircha qat’iy', text: 'Administrator kompaniyadagi barcha ma’lumotni ko‘radi va boshqaradi. Sotuvchi faqat o‘ziga biriktirilgan leadlar, follow-uplar va sotuvlarni ko‘radi. Moslashuvchan huquqlar keyingi bosqichda qo‘shiladi.' },
+  ai: { title: 'AI moduli hali ulanmagan', text: 'Qo‘ng‘iroq tahlili va lead baholash keyingi bosqichda ulanadi. Hozir hech qanday AI natijasi ko‘rsatilmaydi.' },
+  telephony: { title: 'Telefon tizimi hali ulanmagan', text: 'Qo‘ng‘iroq tugmasi hozircha qurilmaning o‘z telefon ilovasini ochadi. SIP/telefoniya integratsiyasi keyingi bosqichda.' },
+  notifications: { title: 'Ilova ichidagi bildirishnomalar yoqilgan', text: 'Yangi lead biriktirilganda va follow-up vaqti kelganda ilova ichida xabar chiqadi. Telegram va email kanallari hali ulanmagan.' },
+  billing: { title: 'To‘lov va tarif hali ulanmagan', text: 'Billing moduli keyingi bosqichda qo‘shiladi. Hozir hech qanday to‘lov olinmaydi.' },
+}
+
+function LivePending({ section }: { section: string }) {
+  const p = LIVE_PENDING[section]
+  return (
+    <Card className="settings-card">
+      <StateBlock kind="empty" title={p.title} text={p.text} />
+    </Card>
+  )
+}
 
 const SECTIONS = [
   { key: 'company', label: 'Kompaniya' },
@@ -42,16 +62,22 @@ export default function SettingsPage() {
         </Card>
         <div className="settings-main">
           <Select className="settings-select" aria-label="Sozlamalar bo‘limi" value={cur.key} onChange={(e) => navigate(`/admin/settings/${e.target.value}`)} options={SECTIONS.map((s) => ({ value: s.key, label: s.label }))} />
-          {cur.key === 'company' && <CompanySection />}
-          {cur.key === 'users' && <UsersSection />}
-          {cur.key === 'roles' && <RolesSection />}
-          {cur.key === 'kpi' && <KpiSection />}
-          {cur.key === 'statuses' && <StatusSection />}
-          {cur.key === 'ai' && <AiSection />}
-          {cur.key === 'telephony' && <TelephonySection />}
-          {cur.key === 'notifications' && <NotificationsSection />}
-          {cur.key === 'billing' && <BillingSection />}
-          {cur.key === 'security' && <SecuritySection />}
+          {IS_LIVE && LIVE_PENDING[cur.key] ? (
+            <LivePending section={cur.key} />
+          ) : (
+            <>
+              {cur.key === 'company' && <CompanySection />}
+              {cur.key === 'users' && <UsersSection />}
+              {cur.key === 'roles' && <RolesSection />}
+              {cur.key === 'kpi' && <KpiSection />}
+              {cur.key === 'statuses' && <StatusSection />}
+              {cur.key === 'ai' && <AiSection />}
+              {cur.key === 'telephony' && <TelephonySection />}
+              {cur.key === 'notifications' && <NotificationsSection />}
+              {cur.key === 'billing' && <BillingSection />}
+              {cur.key === 'security' && (IS_LIVE ? <LiveSecuritySection /> : <SecuritySection />)}
+            </>
+          )}
         </div>
       </div>
     </>
@@ -218,7 +244,7 @@ function UsersSection() {
                         className="text-btn"
                         onClick={() => {
                           actions.resendInvite(u.id)
-                          toast('Taklif qayta yaratildi (demo, email yuborilmadi)')
+                          if (!IS_LIVE) toast('Taklif qayta yaratildi (demo, email yuborilmadi)')
                         }}
                       >
                         Qayta yuborish
@@ -772,6 +798,84 @@ function BillingSection() {
             </li>
           ))}
         </ul>
+      </Modal>
+    </Card>
+  )
+}
+
+/* ---------- Security (live) ---------- */
+function LiveSecuritySection() {
+  const { state } = useDemo()
+  const toast = useToast()
+  const me = state.sellers.find((s) => s.id === state.session?.userId)
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [pw, setPw] = useState({ current: '', next: '', confirm: '' })
+  const [err, setErr] = useState<Record<string, string>>({})
+  const close = () => (setOpen(false), setPw({ current: '', next: '', confirm: '' }), setErr({}), setBusy(false))
+  const submit = async () => {
+    const e: Record<string, string> = {}
+    if (!pw.current) e.current = 'Joriy parolni kiriting'
+    if (pw.next.length < 8) e.next = 'Kamida 8 ta belgi'
+    else if (!/\d/.test(pw.next) || !/[a-zA-Z]/.test(pw.next)) e.next = 'Harf va raqam aralash bo‘lsin'
+    if (pw.confirm !== pw.next) e.confirm = 'Parollar mos emas'
+    setErr(e)
+    if (Object.keys(e).length) return
+    setBusy(true)
+    try {
+      await api.post('/auth/change-password', { currentPassword: pw.current, newPassword: pw.next })
+      close()
+      toast('Parol o‘zgartirildi. Boshqa qurilmalardagi sessiyalar yopildi.')
+    } catch (x) {
+      setBusy(false)
+      setErr(x instanceof ApiError && x.code === 'WRONG_PASSWORD' ? { current: 'Joriy parol noto‘g‘ri' } : { next: x instanceof Error ? x.message : 'Parolni o‘zgartirib bo‘lmadi' })
+    }
+  }
+  return (
+    <Card title="Xavfsizlik" className="settings-card">
+      <div className="settings-form tel-form">
+        <Field label="Email">
+          <Input value={me?.email ?? ''} readOnly />
+        </Field>
+        <Field label="Ikki bosqichli himoya">
+          <Input value="Hali ulanmagan" readOnly />
+        </Field>
+      </div>
+      <p className="small muted" style={{ marginTop: 12 }}>Parol o‘zgartirilganda boshqa qurilmalardagi barcha sessiyalar avtomatik yopiladi. Sessiya 7 kundan keyin tugaydi.</p>
+      <div className="settings-save sec-save">
+        <div className="form-foot">
+          <Button variant="secondary" className="btn-pw" onClick={() => setOpen(true)}>
+            Parolni o‘zgartirish
+          </Button>
+        </div>
+      </div>
+      <Modal
+        open={open}
+        onClose={close}
+        title="Parolni o‘zgartirish"
+        width={440}
+        footer={
+          <>
+            <Button variant="secondary" onClick={close}>
+              Bekor qilish
+            </Button>
+            <Button onClick={submit} disabled={busy}>
+              {busy ? 'Saqlanmoqda…' : 'Saqlash'}
+            </Button>
+          </>
+        }
+      >
+        <div className="form-stack">
+          <Field label="Joriy parol" error={err.current}>
+            <Input type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} />
+          </Field>
+          <Field label="Yangi parol" error={err.next}>
+            <Input type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} />
+          </Field>
+          <Field label="Yangi parolni tasdiqlang" error={err.confirm}>
+            <Input type="password" autoComplete="new-password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} />
+          </Field>
+        </div>
       </Modal>
     </Card>
   )

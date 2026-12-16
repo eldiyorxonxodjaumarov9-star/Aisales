@@ -15,7 +15,7 @@ export default function SellerHome() {
   const today = new Date(useNow())
   const target = state.settings.kpi.dailySales
   const salesToday = state.sales.filter((s) => s.sellerId === me.id && isSameDay(s.at, today)).length
-  const pct = Math.round((salesToday / target) * 100)
+  const pct = target > 0 ? Math.round((salesToday / target) * 100) : 0
   const myLeads = state.leads.filter((l) => l.sellerId === me.id)
   const newCount = myLeads.filter((l) => l.status === 'new').length
   const fuToday = state.followups.filter((f) => f.sellerId === me.id && !f.done && isSameDay(f.due, today)).length
@@ -26,7 +26,7 @@ export default function SellerHome() {
   return (
     <SellerPage
       title={`Salom, ${me.name.split(' ')[0]}!`}
-      sub={`Bugungi maqsad: ${target} ta sotuv`}
+      sub={target > 0 ? `Bugungi maqsad: ${target} ta sotuv` : 'Kunlik maqsad hali belgilanmagan'}
       action={
         <button className="icon-btn" aria-label={`Follow-up reja, ${overdue} ta kechikkan`} onClick={() => navigate('/seller/followups')}>
           <Icon name="bell" size={22} />
@@ -38,16 +38,16 @@ export default function SellerHome() {
         <div className="row-between">
           <div>
             <div className="goal-big">
-              {salesToday} / {target}
+              {target > 0 ? `${salesToday} / ${target}` : salesToday}
             </div>
-            <div className="muted" style={{ marginTop: 4 }}>Sotuv rejasi</div>
+            <div className="muted" style={{ marginTop: 4 }}>{target > 0 ? 'Sotuv rejasi' : 'Bugungi sotuvlar'}</div>
           </div>
-          <Badge tone={pct >= 50 ? 'green' : 'amber'}>{pct}%</Badge>
+          {target > 0 && <Badge tone={pct >= 50 ? 'green' : 'amber'}>{pct}%</Badge>}
         </div>
         <div style={{ margin: '18px 0 10px' }}>
           <Progress value={pct} height={8} />
         </div>
-        <span className="small muted">{salesToday >= target ? 'Reja bajarildi · ajoyib!' : `${target - salesToday} ta sotuv qoldi · olg‘a!`}</span>
+        <span className="small muted">{target <= 0 ? 'Maqsadni administrator sozlamalarda belgilaydi' : salesToday >= target ? 'Reja bajarildi · ajoyib!' : `${target - salesToday} ta sotuv qoldi · olg‘a!`}</span>
       </button>
       <div className="m-kpis">
         <button className="m-kpi" onClick={() => navigate('/seller/leads?status=new')}>

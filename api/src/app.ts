@@ -52,7 +52,7 @@ export async function buildApp(deps: AppDeps) {
   const app = Fastify({ logger: loggerOptions(config), trustProxy: true, bodyLimit: 1_048_576 })
 
   const origins = config.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean)
-  if (origins.length) await app.register(cors, { origin: origins, credentials: true })
+  if (origins.length) await app.register(cors, { origin: origins, credentials: true, exposedHeaders: ['Content-Disposition', 'X-Export-Rows'] })
   await app.register(cookie)
   installAuth(app, { db, config })
 

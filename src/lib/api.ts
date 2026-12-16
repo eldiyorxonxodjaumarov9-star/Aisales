@@ -129,3 +129,43 @@ export async function checkServer(signal?: AbortSignal): Promise<ServerHealth> {
     return { ok: false, error: e instanceof ApiError ? e : new ApiError('network', 'Serverga ulanib bo‘lmadi', { details: e }) }
   }
 }
+
+/** POST that returns a file (server exports). Resolves to the blob and the server's filename. */
+export async function downloadFile(path: string, body: unknown, timeoutMs = 60000): Promise<{ blob: Blob; filename: string; rows: number }> {
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs)
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  const csrf = readCookie(CSRF_COOKIE)
+  if (csrf) headers[CSRF_HEADER] = csrf
+  let res: Response
+  try {
+    res = await fetch(buildUrl(path), { method: 'POST', headers, credentials: 'include', body: JSON.stringify(body), signal: ctrl.signal })
+  } catch (e) {
+    throw new ApiError(ctrl.signal.aborted ? 'timeout' : 'network', ctrl.signal.aborted ? 'Server javob bermadi (vaqt tugadi)' : 'Serverga ulanib bo‘lmadi', { details: e })
+  } finally {
+    clearTimeout(timer)
+  }
+  if (!res.ok) {
+    let data: { code?: string; message?: string } = {}
+    try {
+      data = await res.json()
+    } catch {
+      /* not JSON */
+    }
+    throw new ApiError('http', data.message ?? `Server xatosi (${res.status})`, { status: res.status, code: data.code ?? null, details: data })
+  }
+  const cd = res.headers.get('Content-Disposition') ?? ''
+  const filename = /filename="([^"]+)"/.exec(cd)?.[1] ?? 'salesai-export'
+  return { blob: await res.blob(), filename, rows: Number(res.headers.get('X-Export-Rows') ?? 0) }
+}
+
+export function saveBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}

@@ -50,7 +50,7 @@ export default function SellerProfile() {
       <div className="kpi-grid four">
         <KpiCard label="Bugungi leadlar" value={today.leads} note={`Reja: ${target.dailyCalls}`} spark={series.leads.slice(-7)} />
         <KpiCard label="Qo‘ng‘iroqlar" value={today.calls} delta={delta(cur.calls, prev.calls)} spark={series.calls.slice(-7)} />
-        <KpiCard label="Sotuvlar" value={today.sales} note={`Reja: ${target.dailySales}`} spark={series.sales.slice(-7)} />
+        <KpiCard label="Sotuvlar" value={today.sales} note={target.dailySales > 0 ? `Reja: ${target.dailySales}` : 'Reja belgilanmagan'} spark={series.sales.slice(-7)} />
         <KpiCard label="Konversiya" value={fmtPct(cur.conversion)} delta={cur.conversion - prev.conversion} spark={series.sales.slice(-7)} />
       </div>
       <div className="profile-row mb">
@@ -67,11 +67,11 @@ export default function SellerProfile() {
         </Card>
         <Card title="Bugungi reja" className="plan-card">
           <button className="plan-big" onClick={() => navigate('/admin/calendar')} title="Kalendarda ko‘rish">
-            {today.sales} / {target.dailySales} sotuv
+            {target.dailySales > 0 ? `${today.sales} / ${target.dailySales}` : today.sales} sotuv
           </button>
-          <Progress value={(today.sales / target.dailySales) * 100} height={10} />
+          <Progress value={target.dailySales > 0 ? (today.sales / target.dailySales) * 100 : 0} height={10} />
           <p className="plan-text">
-            {Math.round((today.sales / target.dailySales) * 100)}% bajarildi · {Math.max(0, target.dailySales - today.sales)} ta sotuv qoldi
+            {target.dailySales > 0 ? `${Math.round((today.sales / target.dailySales) * 100)}% bajarildi · ${Math.max(0, target.dailySales - today.sales)} ta sotuv qoldi` : 'Kunlik maqsad belgilanmagan (Sozlamalar → KPI)'}
           </p>
           <p className="plan-text plan-text-2">
             {fuToday.length} ta follow-up rejalashtirilgan. {overdue.length} tasi kechikkan.

@@ -9,6 +9,7 @@ import { addDays, dayKey, fmtDate, fmtDateTime, fmtDuration, fmtMoney, fromLocal
 import type { ExportFormat, Table } from '../lib/export'
 import { inRange, sellerStats } from '../store/metrics'
 import { RESULT_META } from '../lib/meta'
+import { IS_LIVE } from '../lib/mode'
 import { DialogsContext, type DialogApi, type Dataset } from './Dialogs'
 
 type DialogState =
@@ -73,7 +74,7 @@ function LeadDialog({ lead, onClose, onSaved }: { lead?: Lead; onClose: () => vo
     phone: lead?.phone ?? '+998 ',
     email: lead?.email ?? '',
     source: (lead?.source ?? 'Instagram') as Source,
-    product: lead?.product ?? PRODUCTS[0].name,
+    product: lead?.product ?? (IS_LIVE ? '' : PRODUCTS[0].name),
     sellerId: lead ? lead.sellerId ?? '' : me ?? state.sellers.find((s) => s.id === 's1')?.id ?? '',
     status: lead?.status ?? 'new',
   })
@@ -139,7 +140,11 @@ function LeadDialog({ lead, onClose, onSaved }: { lead?: Lead; onClose: () => vo
           <Select value={f.source} onChange={(e) => set('source', e.target.value)} options={SOURCES.map((s) => ({ value: s, label: s }))} />
         </Field>
         <Field label="Mahsulot">
-          <Select value={f.product} onChange={(e) => set('product', e.target.value)} options={PRODUCTS.map((p) => ({ value: p.name, label: p.name }))} />
+          {IS_LIVE ? (
+            <Input value={f.product} onChange={(e) => set('product', e.target.value)} placeholder="Masalan: Premium tarif" maxLength={120} />
+          ) : (
+            <Select value={f.product} onChange={(e) => set('product', e.target.value)} options={PRODUCTS.map((p) => ({ value: p.name, label: p.name }))} />
+          )}
         </Field>
         <Field label="Sotuvchi">
           <Select value={f.sellerId} onChange={(e) => set('sellerId', e.target.value)} options={sellerOpts} disabled={!!me} />
@@ -348,17 +353,18 @@ function SaleDialog({ leadId, onClose, onSaved }: { leadId: string; onClose: () 
   const toast = useToast()
   const lead = state.leads.find((l) => l.id === leadId)
   const [f, setF] = useState({
-    product: lead?.product ?? PRODUCTS[0].name,
-    amount: String(PRODUCTS.find((p) => p.name === lead?.product)?.price ?? PRODUCTS[0].price),
+    product: lead?.product ?? (IS_LIVE ? '' : PRODUCTS[0].name),
+    amount: IS_LIVE ? '' : String(PRODUCTS.find((p) => p.name === lead?.product)?.price ?? PRODUCTS[0].price),
     payment: 'paid' as Sale['payment'],
-    note: 'Mijoz taklifni qabul qildi',
+    note: IS_LIVE ? '' : 'Mijoz taklifni qabul qildi',
   })
   const [error, setError] = useState('')
   if (!lead) return null
   const save = () => {
     const amount = Number(f.amount.replace(/[^\d]/g, ''))
     if (!amount || amount < 1000) return setError('Sotuv qiymatini kiriting')
-    actions.addSale({ leadId, sellerId: lead.sellerId ?? state.session?.userId ?? 's1', product: f.product, amount, payment: f.payment, note: f.note.trim() })
+    if (IS_LIVE && !f.product.trim()) return setError('Mahsulot nomini kiriting')
+    actions.addSale({ leadId, sellerId: lead.sellerId ?? state.session?.userId ?? 's1', product: f.product.trim(), amount, payment: f.payment, note: f.note.trim() })
     toast(`Sotuv saqlandi: ${fmtMoney(amount)}`)
     onSaved?.()
     onClose()
@@ -381,11 +387,15 @@ function SaleDialog({ leadId, onClose, onSaved }: { leadId: string; onClose: () 
     >
       <div className="form-grid">
         <Field label="Mahsulot">
-          <Select
-            value={f.product}
-            onChange={(e) => setF({ ...f, product: e.target.value, amount: String(PRODUCTS.find((p) => p.name === e.target.value)?.price ?? f.amount) })}
-            options={PRODUCTS.map((p) => ({ value: p.name, label: p.name }))}
-          />
+          {IS_LIVE ? (
+            <Input value={f.product} onChange={(e) => (setF({ ...f, product: e.target.value }), setError(''))} placeholder="Masalan: Premium tarif" maxLength={120} />
+          ) : (
+            <Select
+              value={f.product}
+              onChange={(e) => setF({ ...f, product: e.target.value, amount: String(PRODUCTS.find((p) => p.name === e.target.value)?.price ?? f.amount) })}
+              options={PRODUCTS.map((p) => ({ value: p.name, label: p.name }))}
+            />
+          )}
         </Field>
         <Field label="Sotuv qiymati" error={error}>
           <span className="unit-input">
@@ -428,6 +438,7 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
     setErrors(e)
     if (Object.keys(e).length) return
     actions.inviteSeller(f)
+    if (IS_LIVE) return onClose()
     toast('Taklif yaratildi (demo: email yuborilmadi)')
     setSent(f.email.trim().toLowerCase())
   }
@@ -470,7 +481,7 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
             Bekor qilish
           </Button>
           <Button onClick={save}>
-            Taklif yuborish
+            {IS_LIVE ? 'Foydalanuvchi yaratish' : 'Taklif yuborish'}
           </Button>
         </>
       }
@@ -627,8 +638,31 @@ function ExportDialog({ dataset: ds0, leadIds, sellerId, onClose }: { dataset?: 
   }
 
   const table = build()
+  const runLive = async () => {
+    setBusy(true)
+    const { downloadFile, saveBlob, ApiError } = await import('../lib/api')
+    try {
+      const filtered = f.scope === 'filtered' && leadIds
+      const { blob, filename } = await downloadFile('/exports', {
+        dataset: f.dataset,
+        format: f.format,
+        ...(filtered ? { leadIds } : { from: f.from, to: f.to }),
+        ...(f.scope !== 'all' && f.scope !== 'filtered' ? { sellerId: f.scope } : {}),
+      })
+      saveBlob(blob, filename)
+      toast(`${filename} yuklab olindi`)
+      onClose()
+    } catch (e) {
+      setBusy(false)
+      const st = e instanceof ApiError ? e.status : null
+      if (st === 404) setError('Tanlangan davr va qamrovda ma’lumot yo‘q')
+      else if (st === 413) setError('Qatorlar 5000 tadan ko‘p. Davrni yoki qamrovni toraytiring.')
+      else setError(e instanceof Error ? e.message : 'Eksportni tayyorlab bo‘lmadi')
+    }
+  }
   const run = async () => {
     if (f.from > f.to) return setError('Boshlanish sanasi tugash sanasidan keyin bo‘lmasin')
+    if (IS_LIVE) return runLive()
     if (!table.rows.length) return setError('Tanlangan davr va qamrovda ma’lumot yo‘q')
     setBusy(true)
     try {

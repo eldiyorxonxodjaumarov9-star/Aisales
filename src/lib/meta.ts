@@ -13,7 +13,14 @@ export function toneOf(v: number) {
   return v >= 75 ? 'green' : v >= 55 ? 'amber' : 'red'
 }
 
+import { IS_LIVE } from './mode'
+
+/** Live mode has no AI lead scoring yet (TZ stage 8): show a dash, never a made-up number. */
+export const HAS_AI_SCORE = !IS_LIVE
+export const scoreText = (score: number) => (HAS_AI_SCORE ? String(score) : '—')
+
 export function tempOf(score: number): { label: string; tone: Tone } {
+  if (!HAS_AI_SCORE) return { label: 'Baholanmagan', tone: 'gray' }
   if (score >= 80) return { label: 'Issiq', tone: 'red' }
   if (score >= 60) return { label: 'Iliq', tone: 'amber' }
   return { label: 'Sovuq', tone: 'cyan' }

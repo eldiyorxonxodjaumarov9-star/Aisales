@@ -57,6 +57,9 @@ export interface Lead {
   history: Activity[]
   /** Set when the lead is archived (live API). Archived leads cannot be called. */
   archivedAt?: string | null
+  /** Live API: human-readable number (L-1234) and optimistic-lock version. */
+  displayId?: string
+  version?: number
 }
 
 export interface TranscriptLine {

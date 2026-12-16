@@ -7,6 +7,7 @@ import { addDays, dayKey, fmtAgo, fmtRange, startOfDay } from '../lib/format'
 import { ResetDemoModal } from '../components/ResetDemo'
 import { PageLoader } from '../components/PageLoader'
 import { useNow } from '../lib/useNow'
+import { IS_LIVE } from '../lib/mode'
 
 const NAV = [
   { to: '/admin', icon: 'dashboard', label: 'Dashboard', end: true },
@@ -107,7 +108,7 @@ function Topbar({ onMenu, unread }: { onMenu: () => void; unread: number }) {
   const me = state.sellers.find((s) => s.id === state.session?.userId)
   return (
     <header className="topbar">
-      <ResetDemoModal open={resetOpen} onClose={() => setResetOpen(false)} />
+      {!IS_LIVE && <ResetDemoModal open={resetOpen} onClose={() => setResetOpen(false)} />}
       <button className="icon-btn menu-btn" aria-label="Menyuni ochish" onClick={onMenu}>
         <Icon name="menu" />
       </button>
@@ -197,14 +198,16 @@ function Topbar({ onMenu, unread }: { onMenu: () => void; unread: number }) {
             <button onClick={() => (close(), navigate('/admin/states'))}>
               <Icon name="info" size={16} /> Tizim holatlari
             </button>
-            <button
-              onClick={() => {
-                close()
-                setResetOpen(true)
-              }}
-            >
-              <Icon name="refresh" size={16} /> Demo ma’lumotlarni tiklash
-            </button>
+            {!IS_LIVE && (
+              <button
+                onClick={() => {
+                  close()
+                  setResetOpen(true)
+                }}
+              >
+                <Icon name="refresh" size={16} /> Demo ma’lumotlarni tiklash
+              </button>
+            )}
             <hr />
             <button
               className="danger"
