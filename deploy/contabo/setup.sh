@@ -4,9 +4,12 @@
 # Safe to run again: it updates the code, applies new migrations and restarts the service.
 #
 # What it sets up:
-#   - Node.js 24, PostgreSQL (local only), Caddy (automatic HTTPS)
+#   - its own Node.js 24 in /opt/salesai/node (the system Node, if any, is not touched)
+#   - PostgreSQL (local only; an existing install is reused with a separate database and user)
+#   - HTTPS: if nginx already serves ports 80/443 it is reused (new site file + certbot), other sites
+#     are left alone; otherwise Caddy is installed
 #   - system user "salesai", code in /opt/salesai/app, secrets in /etc/salesai (never in Git)
-#   - systemd service "salesai-api" on 127.0.0.1:3001, Caddy proxies https://<domain> to it
+#   - systemd service "salesai-api" on its own free port (3801+), only on 127.0.0.1
 # Domain: DOMAIN=api.example.com sudo -E bash setup.sh   (default: <ip-with-dashes>.sslip.io)
 set -euo pipefail
 
@@ -34,23 +37,61 @@ IP="$(hostname -I | tr ' ' '\n' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | g
 [ -n "$IP" ] || die "Serverning ochiq IP manzilini aniqlab bo'lmadi. DOMAIN=... bilan qayta ishga tushiring."
 DOMAIN="${DOMAIN:-$(echo "$IP" | tr . -).sslip.io}"
 
-# ---------- Port 80/443 must be free for Caddy ----------
-busy="$(ss -ltnpH '( sport = :80 or sport = :443 )' 2>/dev/null | grep -v caddy || true)"
-[ -z "$busy" ] || die "80/443-port boshqa dastur tomonidan band (nginx/apache?). Avval uni to'xtating yoki menga yozing:\n$busy"
+# ---------- Who serves ports 80/443? ----------
+busy="$(ss -ltnpH '( sport = :80 or sport = :443 )' 2>/dev/null || true)"
+if [ -z "$busy" ] || ! echo "$busy" | grep -qv '"caddy"'; then
+  PROXY=caddy
+elif ! echo "$busy" | grep -qv '"nginx"'; then
+  PROXY=nginx
+else
+  die "80/443-portni nginx ham, Caddy ham emas, boshqa dastur egallagan. Ekrandagi qatorni Claude'ga yuboring:
+$busy"
+fi
+NODE_DIR="$APP_HOME/node"
+NODE_BIN="$NODE_DIR/bin"
 
 say "1/7 Tizim paketlari"
 apt-get update -y
-apt-get install -y curl git ca-certificates gnupg openssl postgresql debian-keyring debian-archive-keyring apt-transport-https
-
-say "2/7 Node.js 24"
-if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 22 ]; then
-  curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
-  apt-get install -y nodejs
+apt-get install -y curl git ca-certificates gnupg openssl xz-utils
+# Reuse an existing local PostgreSQL (separate database and user); install it only when absent.
+if id postgres >/dev/null 2>&1 && command -v psql >/dev/null; then
+  echo "PostgreSQL allaqachon o'rnatilgan: $(psql --version)"
+else
+  apt-get install -y postgresql
 fi
-node -v
 
-say "3/7 Caddy (HTTPS)"
-if ! command -v caddy >/dev/null; then
+# Own port for the API: keep the one chosen on the first run, else the first free one from 3801.
+if [ -f "$ENV_FILE" ] && grep -q '^PORT=' "$ENV_FILE"; then
+  API_PORT="$(grep '^PORT=' "$ENV_FILE" | cut -d= -f2)"
+else
+  API_PORT=3801
+  while ss -ltnH "( sport = :$API_PORT )" | grep -q .; do API_PORT=$((API_PORT + 1)); done
+fi
+echo "SalesAI API porti: $API_PORT (faqat 127.0.0.1)"
+
+say "2/7 Node.js 24 (faqat SalesAI uchun, $NODE_DIR)"
+id "$APP_USER" >/dev/null 2>&1 || useradd --system --create-home --home-dir "$APP_HOME" --shell /usr/sbin/nologin "$APP_USER"
+case "$(uname -m)" in x86_64) NARCH=x64 ;; aarch64) NARCH=arm64 ;; *) die "Noaniq protsessor: $(uname -m)" ;; esac
+if [ ! -x "$NODE_BIN/node" ]; then
+  NFILE="$(curl -fsSL https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt | awk -v a="linux-$NARCH.tar.xz" '$2 ~ a"$" {print $2; exit}')"
+  [ -n "$NFILE" ] || die "Node.js arxivini topib bo'lmadi"
+  curl -fsSL "https://nodejs.org/dist/latest-v24.x/$NFILE" -o /tmp/node.tar.xz
+  curl -fsSL https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt | grep " $NFILE\$" | sed "s# $NFILE# /tmp/node.tar.xz#" | sha256sum -c -
+  install -d -o "$APP_USER" -g "$APP_USER" "$NODE_DIR"
+  tar -xJf /tmp/node.tar.xz -C "$NODE_DIR" --strip-components=1
+  chown -R "$APP_USER":"$APP_USER" "$NODE_DIR"
+  rm -f /tmp/node.tar.xz
+fi
+"$NODE_BIN/node" -v
+
+if [ "$PROXY" = nginx ]; then
+  say "3/7 HTTPS: mavjud nginx ishlatiladi (+ certbot)"
+  if ! command -v certbot >/dev/null || ! certbot plugins 2>/dev/null | grep -q nginx; then apt-get install -y certbot python3-certbot-nginx; fi
+else
+  say "3/7 HTTPS: Caddy"
+fi
+if [ "$PROXY" = caddy ] && ! command -v caddy >/dev/null; then
+  apt-get install -y debian-keyring debian-archive-keyring apt-transport-https
   curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
   curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/apt/sources.list.d/caddy-stable.list
   apt-get update -y
@@ -58,7 +99,6 @@ if ! command -v caddy >/dev/null; then
 fi
 
 say "4/7 Foydalanuvchi va PostgreSQL bazasi"
-id "$APP_USER" >/dev/null 2>&1 || useradd --system --create-home --home-dir "$APP_HOME" --shell /usr/sbin/nologin "$APP_USER"
 install -d -m 750 -o root -g "$APP_USER" "$ETC"
 if [ ! -f "$ETC/db-password" ]; then
   openssl rand -hex 24 > "$ETC/db-password"
@@ -73,13 +113,14 @@ END \$\$;
 ALTER ROLE $DB_USER PASSWORD '$DB_PASS';
 SQL
 sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='$DB_NAME'" | grep -q 1 || sudo -u postgres createdb -O "$DB_USER" "$DB_NAME"
+PG_PORT="$(sudo -u postgres psql -tAc 'SHOW port' | tr -d ' ')"
 
 cat > "$ENV_FILE" <<ENV
 NODE_ENV=production
 HOST=127.0.0.1
-PORT=3001
+PORT=$API_PORT
 LOG_LEVEL=info
-DATABASE_URL=postgresql://$DB_USER:$DB_PASS@127.0.0.1:5432/$DB_NAME
+DATABASE_URL=postgresql://$DB_USER:$DB_PASS@127.0.0.1:$PG_PORT/$DB_NAME
 COOKIE_SECURE=true
 SESSION_TTL_HOURS=168
 CORS_ORIGINS=
@@ -94,7 +135,7 @@ if [ -d "$APP_DIR/.git" ]; then
 else
   sudo -u "$APP_USER" git clone --depth 1 --branch "$BRANCH" "$REPO" "$APP_DIR"
 fi
-sudo -u "$APP_USER" bash -c "set -euo pipefail; set -a; . '$ENV_FILE'; set +a
+sudo -u "$APP_USER" bash -c "set -euo pipefail; export PATH='$NODE_BIN':\$PATH; set -a; . '$ENV_FILE'; set +a
   cd '$APP_DIR/api'
   npm ci --no-audit --no-fund
   npx prisma migrate deploy
@@ -112,7 +153,7 @@ User=$APP_USER
 Group=$APP_USER
 WorkingDirectory=$APP_DIR/api
 EnvironmentFile=$ENV_FILE
-ExecStart=/usr/bin/node dist/server.js
+ExecStart=$NODE_BIN/node dist/server.js
 Restart=always
 RestartSec=3
 NoNewPrivileges=true
@@ -128,12 +169,39 @@ systemctl daemon-reload
 systemctl enable salesai-api
 systemctl restart salesai-api
 
+if [ "$PROXY" = nginx ]; then
+  if [ -d /etc/nginx/sites-enabled ]; then NGX_FILE=/etc/nginx/sites-available/salesai-api; else NGX_FILE=/etc/nginx/conf.d/salesai-api.conf; fi
+  cat > "$NGX_FILE" <<NGINX
+# SalesAI API (created by setup.sh). Other sites are not changed.
+server {
+    listen 80;
+    listen [::]:80;
+    server_name $DOMAIN;
+    client_max_body_size 2m;
+    location / {
+        proxy_pass http://127.0.0.1:$API_PORT;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_read_timeout 120s;
+    }
+}
+NGINX
+  [ "$NGX_FILE" = /etc/nginx/conf.d/salesai-api.conf ] || ln -sf "$NGX_FILE" /etc/nginx/sites-enabled/salesai-api
+  nginx -t || { rm -f /etc/nginx/sites-enabled/salesai-api /etc/nginx/conf.d/salesai-api.conf; die "nginx sozlamasi xato, SalesAI fayli olib tashlandi (boshqa saytlarga tegilmadi)"; }
+  systemctl reload nginx
+  certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos --register-unsafely-without-email --redirect --keep-until-expiring
+  nginx -t
+  systemctl reload nginx
+else
 install -d /etc/caddy/sites
 cat > /etc/caddy/sites/salesai.caddy <<CADDY
 $DOMAIN {
 	encode gzip
 	header -Server
-	reverse_proxy 127.0.0.1:3001
+	reverse_proxy 127.0.0.1:$API_PORT
 }
 CADDY
 grep -q 'import sites/\*' /etc/caddy/Caddyfile 2>/dev/null || {
@@ -146,12 +214,13 @@ grep -q 'import sites/\*' /etc/caddy/Caddyfile 2>/dev/null || {
 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
 systemctl enable caddy
 systemctl reload caddy || systemctl restart caddy
+fi
 if command -v ufw >/dev/null && ufw status | grep -q 'Status: active'; then ufw allow 80/tcp; ufw allow 443/tcp; fi
 
 say "7/7 Tekshiruv"
 ok=""
 for _ in $(seq 1 30); do
-  if curl -fsS "http://127.0.0.1:3001/health/ready" >/dev/null 2>&1; then ok=1; break; fi
+  if curl -fsS "http://127.0.0.1:$API_PORT/health/ready" >/dev/null 2>&1; then ok=1; break; fi
   sleep 2
 done
 [ -n "$ok" ] || { journalctl -u salesai-api -n 40 --no-pager; die "API ishga tushmadi (yuqoridagi log)"; }
@@ -170,8 +239,8 @@ if [ "${companies// /}" = "0" ] && [ -t 0 ]; then
   read -rp "Administrator email: " AEMAIL
   TMP_PASS="$(openssl rand -base64 18 | tr -dc 'A-Za-z0-9' | head -c 14)7a"
   BOOT="$(sudo -u "$APP_USER" mktemp)"
-  sudo -u "$APP_USER" node -e 'const fs=require("fs");fs.writeFileSync(process.argv[1],JSON.stringify({companyName:process.argv[2],timezone:"Asia/Tashkent",admin:{email:process.argv[3],fullName:process.argv[4],password:process.argv[5],mustChangePassword:true}}))' "$BOOT" "$CNAME" "$AEMAIL" "$ANAME" "$TMP_PASS"
-  sudo -u "$APP_USER" bash -c "set -a; . '$ENV_FILE'; set +a; cd '$APP_DIR/api' && npx tsx scripts/bootstrap.ts '$BOOT'"
+  sudo -u "$APP_USER" "$NODE_BIN/node" -e 'const fs=require("fs");fs.writeFileSync(process.argv[1],JSON.stringify({companyName:process.argv[2],timezone:"Asia/Tashkent",admin:{email:process.argv[3],fullName:process.argv[4],password:process.argv[5],mustChangePassword:true}}))' "$BOOT" "$CNAME" "$AEMAIL" "$ANAME" "$TMP_PASS"
+  sudo -u "$APP_USER" bash -c "set -a; . '$ENV_FILE'; set +a; cd '$APP_DIR/api' && PATH='$NODE_BIN':\$PATH npx tsx scripts/bootstrap.ts '$BOOT'"
   rm -f "$BOOT"
   printf '\n  Admin: %s\n  Vaqtinchalik parol: %s\n  (Birinchi kirishda yangi parol so‘raladi. Bu parolni hech kimga yubormang.)\n' "$AEMAIL" "$TMP_PASS"
 fi
