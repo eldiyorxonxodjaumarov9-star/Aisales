@@ -1,6 +1,6 @@
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
   moduleFormat = "esm"
 }
 
@@ -25,6 +25,8 @@ model Company {
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
   memberships Membership[]
+  statuses    LeadStatus[]
+  leads       Lead[]
 }
 
 model User {
@@ -38,6 +40,12 @@ model User {
   updatedAt          DateTime     @updatedAt
   memberships        Membership[]
   sessions           Session[]
+  assignedLeads      Lead[]       @relation("LeadAssignee")
+  createdLeads       Lead[]       @relation("LeadCreator")
+  leadEvents         LeadEvent[]
+  leadNotes          LeadNote[]
+  followUps          FollowUp[]   @relation("FollowUpAssignee")
+  sales              Sale[]       @relation("SaleSeller")
 }
 
 model Membership {
@@ -70,4 +78,150 @@ model Session {
 
   @@index([userId])
   @@index([membershipId])
+}
+
+// ---------------------------------------------------------------- Stage 3 — CRM
+
+enum FollowUpKind {
+  FOLLOWUP
+  CALL
+  OFFER
+  TASK
+}
+
+enum FollowUpStatus {
+  OPEN
+  DONE
+  CANCELLED
+}
+
+enum PaymentState {
+  PAID
+  PARTIAL
+  PENDING
+}
+
+/**
+ * Per-company pipeline columns. System statuses (new, won, lost, …) cannot be removed.
+ */
+model LeadStatus {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @db.Uuid
+  key       String
+  label     String
+  color     String
+  system    Boolean  @default(false)
+  sortOrder Int
+  createdAt DateTime @default(now())
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, key])
+}
+
+model Lead {
+  id             String      @id @default(uuid()) @db.Uuid
+  /**
+   * Human-readable number shown as L-<code>.
+   */
+  code           Int         @unique @default(autoincrement())
+  companyId      String      @db.Uuid
+  name           String
+  phone          String
+  email          String?
+  source         String
+  product        String      @default("")
+  status         String      @default("new")
+  assignedUserId String?     @db.Uuid
+  createdById    String?     @db.Uuid
+  lastContactAt  DateTime?
+  archivedAt     DateTime?
+  version        Int         @default(1)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  company        Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  assignedUser   User?       @relation("LeadAssignee", fields: [assignedUserId], references: [id], onDelete: SetNull)
+  createdBy      User?       @relation("LeadCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  events         LeadEvent[]
+  notes          LeadNote[]
+  followUps      FollowUp[]
+  sale           Sale?
+
+  @@index([companyId, createdAt])
+  @@index([companyId, assignedUserId])
+  @@index([companyId, status])
+}
+
+/**
+ * Lead history: creation, assignment, status changes (fromStatus/toStatus), edits, sale, archive.
+ */
+model LeadEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  leadId      String   @db.Uuid
+  companyId   String   @db.Uuid
+  type        String
+  fromStatus  String?
+  toStatus    String?
+  detail      String   @default("")
+  actorUserId String?  @db.Uuid
+  createdAt   DateTime @default(now())
+  lead        Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  actor       User?    @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([leadId, createdAt])
+  @@index([companyId, type, createdAt])
+}
+
+model LeadNote {
+  id           String   @id @default(uuid()) @db.Uuid
+  leadId       String   @db.Uuid
+  authorUserId String?  @db.Uuid
+  text         String
+  createdAt    DateTime @default(now())
+  lead         Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  author       User?    @relation(fields: [authorUserId], references: [id], onDelete: SetNull)
+
+  @@index([leadId, createdAt])
+}
+
+model FollowUp {
+  id              String         @id @default(uuid()) @db.Uuid
+  companyId       String         @db.Uuid
+  leadId          String         @db.Uuid
+  assigneeUserId  String         @db.Uuid
+  dueAt           DateTime
+  note            String         @default("")
+  reminderMinutes Int            @default(15)
+  kind            FollowUpKind   @default(FOLLOWUP)
+  status          FollowUpStatus @default(OPEN)
+  doneAt          DateTime?
+  createdById     String?        @db.Uuid
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  lead            Lead           @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  assignee        User           @relation("FollowUpAssignee", fields: [assigneeUserId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, dueAt])
+  @@index([assigneeUserId, status, dueAt])
+  @@index([leadId])
+}
+
+/**
+ * One sale per lead. amountSom is the agreed deal amount, not money received. sellerUserId is fixed at closing time.
+ */
+model Sale {
+  id           String       @id @default(uuid()) @db.Uuid
+  companyId    String       @db.Uuid
+  leadId       String       @unique @db.Uuid
+  sellerUserId String?      @db.Uuid
+  product      String
+  amountSom    BigInt
+  payment      PaymentState @default(PENDING)
+  note         String       @default("")
+  createdById  String?      @db.Uuid
+  createdAt    DateTime     @default(now())
+  lead         Lead         @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  seller       User?        @relation("SaleSeller", fields: [sellerUserId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, createdAt])
+  @@index([sellerUserId, createdAt])
 }

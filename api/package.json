@@ -17,7 +17,10 @@
     "db:migrate": "prisma migrate dev",
     "db:migrate:test": "tsx scripts/migrate-test.ts",
     "db:status": "prisma migrate status",
-    "bootstrap": "tsx scripts/bootstrap.ts"
+    "bootstrap": "tsx scripts/bootstrap.ts",
+    "pretypecheck": "prisma generate",
+    "prebuild": "prisma generate",
+    "pretest": "prisma generate"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",

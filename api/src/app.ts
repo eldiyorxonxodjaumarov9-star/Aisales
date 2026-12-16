@@ -7,7 +7,10 @@ import type { LoginLimiter } from './auth/rateLimit.js'
 import { installAuth } from './auth/session.js'
 import { AppError } from './lib/errors.js'
 import { authRoutes } from './routes/auth.js'
+import { followUpRoutes } from './routes/followups.js'
 import { healthRoutes } from './routes/health.js'
+import { leadRoutes } from './routes/leads.js'
+import { memberRoutes } from './routes/members.js'
 
 export interface AppDeps {
   config: Config
@@ -66,5 +69,8 @@ export async function buildApp(deps: AppDeps) {
 
   await app.register(healthRoutes, { db })
   await app.register(authRoutes, { db, config, ...(deps.loginLimiter ? { limiter: deps.loginLimiter } : {}) })
+  await app.register(memberRoutes, { db })
+  await app.register(leadRoutes, { db })
+  await app.register(followUpRoutes, { db })
   return app
 }
