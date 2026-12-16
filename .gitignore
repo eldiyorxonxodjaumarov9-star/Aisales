@@ -26,3 +26,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# api: only the example env file is tracked
+!.env.example
+api/.bootstrap.local.json
+api/src/generated/
