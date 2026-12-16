@@ -25,7 +25,7 @@ die() { printf '\n\033[1;31mXATO: %s\033[0m\n' "$*" >&2; exit 1; }
 
 [ "$(id -u)" -eq 0 ] || die "root sifatida ishga tushiring: sudo bash setup.sh"
 . /etc/os-release
-[ "${ID:-}" = "ubuntu" ] || die "Faqat Ubuntu 22.04/24.04 qo'llab-quvvatlanadi (topildi: ${PRETTY_NAME:-noma'lum})"
+[ "${ID:-}" = "ubuntu" ] || die "Faqat Ubuntu 22.04/24.04 qo'llab-quvvatlanadi (topildi: ${PRETTY_NAME:-noaniq})"
 export DEBIAN_FRONTEND=noninteractive
 
 # ---------- Domain ----------
